@@ -4,7 +4,7 @@ import { useRoute, useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
 import * as authApi from "@/api/auth";
 import * as filesApi from "@/api/files";
-import { hideStatus, app, page, toast, toastError } from "@/store/app";
+import { hideStatus, app, page, toast, toastError, can } from "@/store/app";
 import { askText, askConfirm, showInfo } from "@/store/dialogs";
 import { passwordHeaders } from "@/lib/confirmPassword";
 import { date } from "@/lib/format";
@@ -20,8 +20,10 @@ const lockOn = ref(getLock());
 const bioSaved = ref(hasSavedLogin());
 const bioOff = () => { clearSavedLogin(); bioSaved.value = false; try { localStorage.removeItem("lab.bio.no"); } catch (_e) { /* ok */ } };
 const toggleLock = (on) => { setLock(on); lockOn.value = on; };
-const tab = computed(() => route.params.tab || "perfil");
-const tabs = [["perfil", "Perfil", "person"], ["seguranca", "Segurança", "shield"], ["chaves", "Chaves de API", "key"], ["links", "Links compartilhados", "link"]];
+// chaves de API e links só existem para quem tem a permissão (o servidor responde 403 para os outros)
+const allTabs = [["perfil", "Perfil", "person"], ["seguranca", "Segurança", "shield"], ["chaves", "Chaves de API", "key", "api"], ["links", "Links compartilhados", "link", "share"]];
+const tabs = computed(() => allTabs.filter((t) => !t[3] || can(t[3])).map((t) => t.slice(0, 3)));
+const tab = computed(() => { const id = route.params.tab || "perfil"; return tabs.value.some((t) => t[0] === id) ? id : "perfil"; });
 onMounted(() => { hideStatus(); page.title = "Minha conta"; });
 
 // senha
@@ -80,7 +82,7 @@ async function otpFinish() {
 
 // chaves
 const keys = ref(null);
-async function loadKeys() { try { const r = await authApi.listApiKeys(); keys.value = Array.isArray(r) ? r : Object.values(r || {}); } catch (e) { keys.value = []; if (e.status !== 404) toastError(e); } }
+async function loadKeys() { if (!can("api")) { keys.value = []; return; } try { const r = await authApi.listApiKeys(); keys.value = Array.isArray(r) ? r : Object.values(r || {}); } catch (e) { keys.value = []; if (e.status !== 404 && e.status !== 403) toastError(e); } }
 async function newKey() {
   const name = await askText({ title: "Nova chave de API", label: "Nome da chave", confirm: "Criar" });
   if (!name) return;
@@ -94,7 +96,7 @@ async function showKey(k) { await showInfo({ title: k.name, message: k.token || 
 
 // links
 const links = ref(null);
-async function loadLinks() { try { links.value = await filesApi.shares(); } catch (e) { links.value = []; toastError(e); } }
+async function loadLinks() { if (!can("share")) { links.value = []; return; } try { links.value = await filesApi.shares(); } catch (e) { links.value = []; if (e.status !== 403) toastError(e); } }
 async function delLink(l) {
   if (!(await askConfirm({ title: "Remover link", message: "Quem tem o link perderá o acesso.", confirm: "Remover", danger: true }))) return;
   try { await filesApi.deleteShare(l.hash); await loadLinks(); } catch (e) { toastError(e); }
