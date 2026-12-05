@@ -39,7 +39,7 @@ async function run() {
     const res = await filesApi.search(q.value, srcs);
     results.value = (Array.isArray(res) ? res : []).map((r) => {
       const path = "/" + String(r.path).replace(/^\/+/, "");
-      return { ...r, path: r.type === "directory" && !path.endsWith("/") ? path + "/" : path };
+      return { ...r, name: r.name || path.replace(/\/$/, "").split("/").pop() || "", path: r.type === "directory" && !path.endsWith("/") ? path + "/" : path };
     });
   } catch (e) { toastError(e); results.value = []; } finally { loading.value = false; }
 }
