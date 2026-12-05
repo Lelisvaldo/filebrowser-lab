@@ -16,6 +16,7 @@ onBeforeUnmount(() => document.removeEventListener("mousedown", away));
 const name = computed(() => (app.user && app.user.username) || "");
 
 function config() { setUi({ userOpen: false, settingsOpen: true }); }
+function ajuda() { setUi({ userOpen: false, helpOpen: true }); }
 function conta() { close(); void router.push("/ajustes"); }
 async function sair() {
   close();
@@ -29,6 +30,7 @@ async function sair() {
     <div class="mu">{{ name }}</div>
     <button class="mi" role="menuitem" type="button" @click="conta"><Icon name="person" /><span>Minha conta</span></button>
     <button class="mi" role="menuitem" type="button" @click="config"><Icon name="gear" /><span>Configurações</span></button>
+    <button class="mi" role="menuitem" type="button" @click="ajuda"><Icon name="info" /><span>Ajuda</span></button>
     <button class="mi danger" role="menuitem" type="button" @click="sair"><Icon name="signout" /><span>Sair</span></button>
   </div>
 </template>

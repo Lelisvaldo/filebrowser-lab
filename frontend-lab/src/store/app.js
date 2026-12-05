@@ -23,6 +23,7 @@ export const ui = reactive({
   usbRefresh: [3, 10, 0].includes(saved.usbRefresh) ? saved.usbRefresh : 5,
   tcomp: saved.tcomp === true,
   settingsOpen: false,
+  helpOpen: false,
   menuOpen: false,
   transfersOpen: false,
   usbOpen: false,

@@ -6,6 +6,7 @@ import DialogHost from "@/components/DialogHost.vue";
 import Toasts from "@/components/Toasts.vue";
 import ShareBar from "@/components/ShareBar.vue";
 import SettingsDrawer from "@/components/SettingsDrawer.vue";
+import HelpDialog from "@/components/HelpDialog.vue";
 import TransfersPop from "@/components/TransfersPop.vue";
 import Logo from "@/components/Logo.vue";
 import UsbPop from "@/components/UsbPop.vue";
@@ -95,6 +96,7 @@ function runSearch() {
 }
 
 function onKey(e) {
+  if (e.key === "?" && !/input|textarea|select/i.test(document.activeElement?.tagName || "") && !document.activeElement?.isContentEditable && app.user) { e.preventDefault(); setUi({ helpOpen: true }); return; }
   if (e.key === "/" && !/input|textarea|select/i.test(document.activeElement?.tagName || "") && !document.activeElement?.isContentEditable) {
     e.preventDefault();
     searchOpen.value = true;
@@ -225,6 +227,7 @@ const usbPath = (d) => routeFor("Pendrives", "/" + d.name + "/");
       </main>
     </div>
     <SettingsDrawer v-if="ui.settingsOpen" />
+    <HelpDialog v-if="ui.helpOpen" />
   </template>
   <ShareDialog />
   <DialogHost />
