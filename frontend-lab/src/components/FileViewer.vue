@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { marked } from "marked";
 import DOMPurify from "dompurify";
@@ -113,7 +114,7 @@ async function save() {
 }
 
 function close() {
-  if (dirty.value && !window.confirm("Há alterações não salvas. Sair mesmo assim?")) return;
+  if (dirty.value && !window.confirm(tr("Há alterações não salvas. Sair mesmo assim?"))) return;
   emit("close");
 }
 function download() {
@@ -142,19 +143,19 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
 <template>
   <div class="viewer-ov" role="dialog" aria-modal="true" :aria-label="item.name">
     <header class="vw-top">
-      <button class="ib" aria-label="Fechar" title="Fechar (Esc)" @click="close"><Icon name="back" /></button>
+      <button class="ib" :aria-label="tr('Fechar')" :title="tr('Fechar (Esc)')" @click="close"><Icon name="back" /></button>
       <div class="vw-name"><b>{{ item.name }}</b><small>{{ bytes(item.size) }} · {{ date(item.modified) }}</small></div>
       <span class="sp"></span>
       <template v-if="isEditable(kind) && !tooBig">
         <button v-if="isMd" class="ib" :title="mdPreview ? 'Editar' : 'Ver formatado'" :aria-label="mdPreview ? 'Editar' : 'Ver formatado'" @click="mdPreview = !mdPreview"><Icon :name="mdPreview ? 'edit' : 'eye'" /></button>
-        <button v-if="canModify" class="btn pri sm" title="Salvar (Ctrl+S)" aria-label="Salvar" :disabled="!dirty || saving" @click="save"><Icon name="save" /><span class="lbl">{{ saving ? "Salvando…" : "Salvar" }}</span></button>
+        <button v-if="canModify" class="btn pri sm" :title="tr('Salvar (Ctrl+S)')" :aria-label="tr('Salvar')" :disabled="!dirty || saving" @click="save"><Icon name="save" /><span class="lbl">{{ saving ? "Salvando…" : "Salvar" }}</span></button>
       </template>
-      <button v-if="isPlayer && queue.length > 1" class="ib" aria-label="Fila de reprodução" title="Fila de reprodução" :aria-pressed="qOpen" @click="qOpen = !qOpen"><Icon name="list" /></button>
-      <button v-if="prev" class="ib" aria-label="Anterior" title="Anterior (←)" @click="emit('go', prev)"><Icon name="left" /></button>
-      <button v-if="next" class="ib" aria-label="Próximo" title="Próximo (→)" @click="emit('go', next)"><Icon name="right" /></button>
-      <button class="ib" aria-label="Compartilhar" title="Compartilhar" @click="emit('share', item)"><Icon name="share" /></button>
-      <button v-if="canDownload" class="ib" aria-label="Baixar" title="Baixar" @click="download"><Icon name="download" /></button>
-      <button v-if="canModify" class="ib" aria-label="Apagar" title="Apagar" @click="emit('delete', item)"><Icon name="trash" /></button>
+      <button v-if="isPlayer && queue.length > 1" class="ib" :aria-label="tr('Fila de reprodução')" :title="tr('Fila de reprodução')" :aria-pressed="qOpen" @click="qOpen = !qOpen"><Icon name="list" /></button>
+      <button v-if="prev" class="ib" :aria-label="tr('Anterior')" :title="tr('Anterior (←)')" @click="emit('go', prev)"><Icon name="left" /></button>
+      <button v-if="next" class="ib" :aria-label="tr('Próximo')" :title="tr('Próximo (→)')" @click="emit('go', next)"><Icon name="right" /></button>
+      <button class="ib" :aria-label="tr('Compartilhar')" :title="tr('Compartilhar')" @click="emit('share', item)"><Icon name="share" /></button>
+      <button v-if="canDownload" class="ib" :aria-label="tr('Baixar')" :title="tr('Baixar')" @click="download"><Icon name="download" /></button>
+      <button v-if="canModify" class="ib" :aria-label="tr('Apagar')" :title="tr('Apagar')" @click="emit('delete', item)"><Icon name="trash" /></button>
     </header>
 
     <div class="vw-body">
@@ -168,10 +169,10 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
       <Model3D v-else-if="kind === 'model'" :url="src" :name="item.name" />
       <iframe v-else-if="kind === 'pdf'" :src="src" class="vw-pdf" :title="item.name"></iframe>
       <div v-else-if="isEditable(kind) && !tooBig" class="vw-text">
-        <div v-if="loading" class="vw-msg">Carregando…</div>
+        <div v-if="loading" class="vw-msg">{{ tr('Carregando…') }}</div>
         <div v-else-if="isMd && mdPreview" class="md" v-html="html"></div>
         <CodeEditor v-else-if="!mobile" v-model="text" :name="item.name" :readonly="!canModify" @save="save" />
-        <textarea v-else v-model="text" class="vw-area" spellcheck="false" :readonly="!canModify" aria-label="Conteúdo do arquivo"></textarea>
+        <textarea v-else v-model="text" class="vw-area" spellcheck="false" :readonly="!canModify" :aria-label="tr('Conteúdo do arquivo')"></textarea>
       </div>
       <div v-else class="vw-other">
         <div class="vw-ico"><Icon :name="iconKey(kind)" /></div>
@@ -179,9 +180,9 @@ onBeforeUnmount(() => document.removeEventListener("keydown", onKey));
         <span>{{ tooBig ? "Arquivo grande demais para editar aqui." : "Sem visualização para este tipo de arquivo." }}</span>
         <button v-if="canDownload" class="btn pri" @click="download"><Icon name="download" /><span>Baixar ({{ bytes(item.size) }})</span></button>
       </div>
-      <aside v-if="qOpen && isPlayer" class="vw-queue" aria-label="Fila de reprodução">
-        <div class="vq-head"><b>Fila</b><small>{{ qIdx + 1 }} de {{ queue.length }}</small></div>
-        <label class="vq-auto"><input type="checkbox" :checked="autoNext" @change="setAuto($event.target.checked)" /> Tocar o próximo ao terminar</label>
+      <aside v-if="qOpen && isPlayer" class="vw-queue" :aria-label="tr('Fila de reprodução')">
+        <div class="vq-head"><b>{{ tr('Fila') }}</b><small>{{ qIdx + 1 }} de {{ queue.length }}</small></div>
+        <label class="vq-auto"><input type="checkbox" :checked="autoNext" @change="setAuto($event.target.checked)" /> {{ tr('Tocar o próximo ao terminar') }}</label>
         <button v-for="q in queue" :key="q.path" class="vq-item" :class="{ cur: q.path === item.path }" @click="goQ(q)"><Icon :name="iconKey(kind)" /><span>{{ q.name }}</span></button>
       </aside>
     </div>

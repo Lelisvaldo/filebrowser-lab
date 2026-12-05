@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, computed, watch, watchEffect, onMounted, onBeforeUnmount, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
@@ -185,7 +186,7 @@ async function doMoveCopy(list, action) {
     // nome repetido no destino vira "nome (2)"; nunca sobrescreve
     const res = await trackedMoveCopy(list.map((i) => ({ fromSource: source.value, from: i.path, toSource: dest.source, to: join(dest.path, i.name, i.type === "directory") })), action, { rename: true });
     const failed = res?.failed?.length || 0;
-    if (failed) toast(`${failed} item(ns) não puderam ser ${action === "move" ? "movidos" : "copiados"}: ${moveReason(res.failed[0]?.message)}`, "err", 8000);
+    if (failed) toast(tr(action === "move" ? "{n} item(ns) não puderam ser movidos: " : "{n} item(ns) não puderam ser copiados: ", { n: failed }) + tr(moveReason(res.failed[0]?.message)), "err", 8000);
     else toast(action === "move" ? "Movido." : "Copiado.");
     clearSel();
     await load(true);
@@ -194,7 +195,7 @@ async function doMoveCopy(list, action) {
 }
 
 async function doDelete(list) {
-  const msg = list.length === 1 ? `"${list[0].name}" será apagado.` : `${list.length} itens serão apagados.`;
+  const msg = list.length === 1 ? tr('"{name}" será apagado.', { name: list[0].name }) : tr("{n} itens serão apagados.", { n: list.length });
   const nt = deleteNotice(source.value, list[0].path);
   const ok = await askConfirm({ title: nt.permanent ? "Apagar" : "Mover para a lixeira", message: msg + " " + nt.text, confirm: nt.permanent ? "Apagar" : "Apagar", danger: nt.permanent });
   if (!ok) return;
@@ -266,7 +267,7 @@ async function startUpload(all) {
   let overwrite = false;
   let list = files;
   if (clash.length) {
-    const ok = await askConfirm({ title: "Já existem itens com esse nome", message: `${new Set(clash.map((f) => f.rel.split("/")[0])).size} nome(s) já existem nesta pasta. Substituir?`, confirm: "Substituir" });
+    const ok = await askConfirm({ title: "Já existem itens com esse nome", message: tr("{n} nome(s) já existem nesta pasta. Substituir?", { n: new Set(clash.map((f) => f.rel.split("/")[0])).size }), confirm: "Substituir" });
     if (ok) overwrite = true;
     else { const skip = new Set(clash); list = files.filter((f) => !skip.has(f)); }
   }
@@ -327,7 +328,7 @@ function menuFor(it) {
   if (canCreate.value && one && it.type !== "directory") for (const to of officeApi.convertTargets(ext(it.name))) e.push({ id: "conv:" + to, icon: "transfer", label: "Converter para " + to.toUpperCase() });
   if (one) e.push({ id: "share", icon: "share", label: "Compartilhar" });
   if (one && it.type === "directory") { e.push({ sep: true }); e.push({ id: "style", icon: "star", label: "Personalizar pasta…" }); e.push({ id: "pin", icon: "link", label: isPinned(source.value, it.path) ? "Tirar do menu lateral" : "Fixar no menu lateral" }); }
-  if (canDelete.value) { e.push({ sep: true }); e.push({ id: "delete", icon: "trash", label: t.length > 1 ? `Apagar ${t.length} itens` : "Apagar", danger: true }); }
+  if (canDelete.value) { e.push({ sep: true }); e.push({ id: "delete", icon: "trash", label: t.length > 1 ? tr("Apagar {n} itens", { n: t.length }) : "Apagar", danger: true }); }
   return e;
 }
 function showMenu(it, ev) {
@@ -345,10 +346,10 @@ function moreMenu(ev) {
   menu.value = { it: selected.value[0], x: r.left, y: r.bottom + 4, entries: clean };
 }
 async function doConvert(it, to) {
-  toast("Convertendo " + it.name + " para " + to.toUpperCase() + "…");
+  toast(tr("Convertendo {name} para {ext}…", { name: it.name, ext: to.toUpperCase() }));
   try {
     const r = await officeApi.convert(source.value, it.path, to);
-    toast("Cópia criada: " + r.name);
+    toast(tr("Cópia criada: ") + r.name);
     window.dispatchEvent(new Event("lab:refresh"));
     void load();
   } catch (e) { toastError(e); }
@@ -403,7 +404,7 @@ async function paste() {
   try {
     const res = await trackedMoveCopy(list.map((i) => ({ fromSource: clip.source, from: i.path, toSource: source.value, to: join(dirPath.value, i.name, i.type === "directory") })), action, { rename: true });
     const failed = res?.failed?.length || 0;
-    toast(failed ? `${failed} item(ns) não puderam ser colados: ${moveReason(res.failed[0]?.message)}` : (action === "move" ? "Movido." : "Copiado.") + (skipped ? ` ${skipped} já estava(m) nesta pasta.` : ""), failed ? "err" : "ok");
+    toast(failed ? tr("{n} item(ns) não puderam ser colados: ", { n: failed }) + tr(moveReason(res.failed[0]?.message)) : tr(action === "move" ? "Movido." : "Copiado.") + (skipped ? tr(" {n} já estava(m) nesta pasta.", { n: skipped }) : ""), failed ? "err" : "ok");
     if (action === "move") clearClip();
     await load(true);
     void refreshSources();
@@ -424,7 +425,7 @@ async function onPaste(e) {
   if (!list.length) { toast("O navegador não entregou o que foi colado.", "err"); return; }
   const dirs = new Set(list.filter((i) => i.rel.includes("/") || i.dir).map((i) => i.rel.split("/")[0])).size;
   const files = list.filter((i) => !i.dir).length;
-  toast(`Colado: ${files} arquivo(s)${dirs ? ` em ${dirs} pasta(s)` : ""}. Enviando…`, "info");
+  toast(tr(dirs ? "Colado: {n} arquivo(s) em {d} pasta(s). Enviando…" : "Colado: {n} arquivo(s). Enviando…", { n: files, d: dirs }), "info");
   await startUpload(list);
 }
 function onKey(e) {
@@ -543,7 +544,7 @@ const headBrand = computed(() => brandOf(source.value, dirPath.value));
       <div class="phead">
         <div class="ph-t" :class="headBrand ? 'brand br-' + headBrand.key : hueOf(source)"><span class="ph-ico"><Icon :name="headBrand ? headBrand.icon : iconForSource(source)" /></span><h1>{{ folderName }}</h1></div>
         <div class="crumbs">
-          <router-link to="/">Início</router-link><span>/</span>
+          <router-link to="/">{{ tr('Início') }}</router-link><span>/</span>
           <router-link :to="routeFor(source, '/')" :class="{ dropT: dropKey === 'c:/' }" @dragover="crumbOver('/', $event)" @dragleave="dropKey = ''" @drop="crumbDrop('/', $event)">{{ source }}</router-link>
           <template v-for="c in crumbList" :key="c.path"><span>/</span><router-link :to="routeFor(source, c.path)" :class="{ dropT: dropKey === 'c:' + c.path }" @dragover="crumbOver(c.path, $event)" @dragleave="dropKey = ''" @drop="crumbDrop(c.path, $event)">{{ c.name }}</router-link></template>
         </div>
@@ -551,52 +552,52 @@ const headBrand = computed(() => brandOf(source.value, dirPath.value));
 
       <div class="tbar" :class="{ has: selected.length }">
         <template v-if="!selected.length">
-          <button v-if="canCreate" class="btn pri" type="button" @click="isApp ? pickItems() : hasPcPicker ? openPc(true) : (upBox = true)" title="Enviar" aria-label="Enviar"><Icon name="upload" /><span class="lbl">Enviar</span></button>
-          <button v-if="canCreate" class="btn" type="button" @click="newFolder" title="Nova pasta" aria-label="Nova pasta"><Icon name="foldernew" /><span class="lbl">Nova pasta</span></button>
-          <button v-if="canCreate" class="btn" type="button" title="Novo arquivo de texto" @click="newFile" aria-label="Novo arquivo"><Icon name="file" /><span class="lbl">Novo arquivo</span></button>
+          <button v-if="canCreate" class="btn pri" type="button" @click="isApp ? pickItems() : hasPcPicker ? openPc(true) : (upBox = true)" :title="tr('Enviar')" :aria-label="tr('Enviar')"><Icon name="upload" /><span class="lbl">{{ tr('Enviar') }}</span></button>
+          <button v-if="canCreate" class="btn" type="button" @click="newFolder" :title="tr('Nova pasta')" :aria-label="tr('Nova pasta')"><Icon name="foldernew" /><span class="lbl">{{ tr('Nova pasta') }}</span></button>
+          <button v-if="canCreate" class="btn" type="button" :title="tr('Novo arquivo de texto')" @click="newFile" :aria-label="tr('Novo arquivo')"><Icon name="file" /><span class="lbl">{{ tr('Novo arquivo') }}</span></button>
           <span class="sp"></span>
-          <label v-if="isGrid" class="sortsel"><Icon name="sort" class="sd" /><Icon :name="sortIco[ui.sortBy] || 'az'" class="sm" /><select :value="ui.sortBy + ':' + (ui.sortAsc ? 'a' : 'd')" aria-label="Ordenar por" @change="setSortOpt($event.target.value)"><option v-for="o in sortOpts" :key="o[0]" :value="o[0]">{{ o[1] }}</option></select></label>
-          <div class="seg" role="group" aria-label="Modo de exibição">
-            <button :aria-pressed="ui.view === 'list'" aria-label="Lista" title="Lista" @click="setUi({ view: 'list' })"><Icon name="list" /></button>
-            <button :aria-pressed="ui.view === 'compact'" aria-label="Compacto" title="Compacto" @click="setUi({ view: 'compact' })"><Icon name="table" /></button>
-            <button :aria-pressed="ui.view === 'grid'" aria-label="Grade" title="Grade" @click="setUi({ view: 'grid' })"><Icon name="grid" /></button>
-            <button :aria-pressed="ui.view === 'gallery'" aria-label="Galeria" title="Galeria" @click="setUi({ view: 'gallery' })"><Icon name="image" /></button>
+          <label v-if="isGrid" class="sortsel"><Icon name="sort" class="sd" /><Icon :name="sortIco[ui.sortBy] || 'az'" class="sm" /><select :value="ui.sortBy + ':' + (ui.sortAsc ? 'a' : 'd')" :aria-label="tr('Ordenar por')" @change="setSortOpt($event.target.value)"><option v-for="o in sortOpts" :key="o[0]" :value="o[0]">{{ tr(o[1]) }}</option></select></label>
+          <div class="seg" role="group" :aria-label="tr('Modo de exibição')">
+            <button :aria-pressed="ui.view === 'list'" :aria-label="tr('Lista')" :title="tr('Lista')" @click="setUi({ view: 'list' })"><Icon name="list" /></button>
+            <button :aria-pressed="ui.view === 'compact'" :aria-label="tr('Compacto')" :title="tr('Compacto')" @click="setUi({ view: 'compact' })"><Icon name="table" /></button>
+            <button :aria-pressed="ui.view === 'grid'" :aria-label="tr('Grade')" :title="tr('Grade')" @click="setUi({ view: 'grid' })"><Icon name="grid" /></button>
+            <button :aria-pressed="ui.view === 'gallery'" :aria-label="tr('Galeria')" :title="tr('Galeria')" @click="setUi({ view: 'gallery' })"><Icon name="image" /></button>
           </div>
         </template>
         <template v-else>
-          <button class="ib" aria-label="Limpar seleção" title="Limpar seleção (Esc)" @click="clearSel"><Icon name="dismiss" /></button>
+          <button class="ib" :aria-label="tr('Limpar seleção')" :title="tr('Limpar seleção (Esc)')" @click="clearSel"><Icon name="dismiss" /></button>
           <b class="selcount">{{ selected.length }} selecionado{{ selected.length > 1 ? "s" : "" }}</b>
           <span class="sp"></span>
-          <button v-if="canDownload" class="btn" @click="doDownload(selected)" title="Baixar" aria-label="Baixar"><Icon name="download" /><span class="lbl">Baixar</span></button>
-          <button v-if="canDelete" class="btn danger" @click="doDelete(selected)" title="Apagar" aria-label="Apagar"><Icon name="trash" /><span class="lbl">Apagar</span></button>
-          <button class="btn" aria-label="Mais ações" aria-haspopup="menu" @click.stop="moreMenu($event)" title="Mais"><Icon name="more" /><span class="lbl">Mais</span></button>
+          <button v-if="canDownload" class="btn" @click="doDownload(selected)" :title="tr('Baixar')" :aria-label="tr('Baixar')"><Icon name="download" /><span class="lbl">{{ tr('Baixar') }}</span></button>
+          <button v-if="canDelete" class="btn danger" @click="doDelete(selected)" :title="tr('Apagar')" :aria-label="tr('Apagar')"><Icon name="trash" /><span class="lbl">{{ tr('Apagar') }}</span></button>
+          <button class="btn" :aria-label="tr('Mais ações')" aria-haspopup="menu" @click.stop="moreMenu($event)" title="Mais"><Icon name="more" /><span class="lbl">Mais</span></button>
         </template>
       </div>
       <input ref="stageInput" type="file" multiple hidden @change="onStagePick($event)" />
       <input ref="stageFolderInput" type="file" webkitdirectory hidden @change="onStagePick($event)" />
 
-      <div v-if="loading" class="vazio">Carregando…</div>
-      <div v-else-if="error" class="vazio">{{ error }}</div>
-      <div v-else-if="!items.length" class="vazio">Pasta vazia.<span v-if="canCreate"> Arraste arquivos para cá ou use Enviar.</span></div>
+      <div v-if="loading" class="vazio">{{ tr('Carregando…') }}</div>
+      <div v-else-if="error" class="vazio">{{ tr(error) }}</div>
+      <div v-else-if="!items.length" class="vazio">{{ tr('Pasta vazia.') }}<span v-if="canCreate"> Arraste arquivos para cá ou use Enviar.</span></div>
 
-      <div v-else-if="isList" class="flist" :class="{ compact: ui.view === 'compact' }" role="table" aria-label="Arquivos">
+      <div v-else-if="isList" class="flist" :class="{ compact: ui.view === 'compact' }" role="table" :aria-label="tr('Arquivos')">
         <div class="frow fhead hasbar" role="row">
-          <button class="chk" :aria-label="sel.size === items.length ? 'Desmarcar todos' : 'Selecionar todos'" @click="selectAll"><Icon :name="sel.size === items.length ? 'checkboxon' : 'checkbox'" /></button>
-          <button class="fh" @click="sortBy('name')">Nome <Icon v-if="ui.sortBy === 'name'" :name="ui.sortAsc ? 'up' : 'down'" /></button>
-          <span title="Quanto cada item ocupa da pasta"><Icon name="usage" /></span>
-          <button class="fh hide-s" @click="sortBy('modified')">Modificado <Icon v-if="ui.sortBy === 'modified'" :name="ui.sortAsc ? 'up' : 'down'" /></button>
-          <button class="fh r" @click="sortBy('size')">Tamanho <Icon v-if="ui.sortBy === 'size'" :name="ui.sortAsc ? 'up' : 'down'" /></button>
+          <button class="chk" :aria-label="tr(sel.size === items.length ? 'Desmarcar todos' : 'Selecionar todos')" @click="selectAll"><Icon :name="sel.size === items.length ? 'checkboxon' : 'checkbox'" /></button>
+          <button class="fh" @click="sortBy('name')">{{ tr('Nome') }} <Icon v-if="ui.sortBy === 'name'" :name="ui.sortAsc ? 'up' : 'down'" /></button>
+          <span :title="tr('Quanto cada item ocupa da pasta')"><Icon name="usage" /></span>
+          <button class="fh hide-s" @click="sortBy('modified')">{{ tr('Modificado') }} <Icon v-if="ui.sortBy === 'modified'" :name="ui.sortAsc ? 'up' : 'down'" /></button>
+          <button class="fh r" @click="sortBy('size')">{{ tr('Tamanho') }} <Icon v-if="ui.sortBy === 'size'" :name="ui.sortAsc ? 'up' : 'down'" /></button>
           <span></span>
         </div>
         <div v-for="(it, i) in items" :key="it.path" class="frow hasbar" :class="{ sel: sel.has(it.path), 'cur-row': cursor === i, dropT: dropKey === it.path }" :data-path="it.path" :data-idx="i" role="row" tabindex="0" draggable="true"
           @dragstart="onDragStart(it, $event)" @dragover="dirOver(it, $event)" @dragleave="dropKey = ''" @drop="dirDrop(it, $event)"
           @click="rowClick(it, i, $event)" @keydown.enter="open(it)" @contextmenu="showMenu(it, $event)">
-          <button class="chk" :aria-label="'Selecionar ' + it.name" @click.stop="toggle(it, i, $event)"><Icon :name="sel.has(it.path) ? 'checkboxon' : fIcon(it)" :class="sel.has(it.path) ? '' : fCls(it)" /></button>
+          <button class="chk" :aria-label="tr('Selecionar ') + it.name" @click.stop="toggle(it, i, $event)"><Icon :name="sel.has(it.path) ? 'checkboxon' : fIcon(it)" :class="sel.has(it.path) ? '' : fCls(it)" /></button>
           <span class="n" :title="it.name">{{ it.name }}</span>
-          <div class="bar" :class="{ cheio: usePct(it) > 0.25 }" :title="Math.round(usePct(it) * 100) + '% da pasta'"><i :style="{ width: ((it.size || 0) / maxSize) * 100 + '%' }"></i></div>
+          <div class="bar" :class="{ cheio: usePct(it) > 0.25 }" :title="Math.round(usePct(it) * 100) + tr('% da pasta')"><i :style="{ width: ((it.size || 0) / maxSize) * 100 + '%' }"></i></div>
           <span class="m hide-s">{{ date(it.modified) }}</span>
           <span class="s">{{ it.type === "directory" ? "—" : bytes(it.size) }}</span>
-          <button class="ib more" aria-label="Mais ações" title="Mais ações" @click.stop="showMenu(it, $event)"><Icon name="more" /></button>
+          <button class="ib more" :aria-label="tr('Mais ações')" :title="tr('Mais ações')" @click.stop="showMenu(it, $event)"><Icon name="more" /></button>
         </div>
       </div>
 
@@ -604,7 +605,7 @@ const headBrand = computed(() => brandOf(source.value, dirPath.value));
         <div v-for="(it, i) in items" :key="it.path" class="gcard" :class="{ sel: sel.has(it.path), 'cur-row': cursor === i, dropT: dropKey === it.path }" :data-path="it.path" :data-idx="i" tabindex="0" draggable="true"
           @dragstart="onDragStart(it, $event)" @dragover="dirOver(it, $event)" @dragleave="dropKey = ''" @drop="dirDrop(it, $event)"
           @click="rowClick(it, i, $event)" @keydown.enter="open(it)" @contextmenu="showMenu(it, $event)">
-          <button class="gchk" :aria-label="'Selecionar ' + it.name" @click.stop="toggle(it, i, $event)"><Icon :name="sel.has(it.path) ? 'checkboxon' : 'checkbox'" /></button>
+          <button class="gchk" :aria-label="tr('Selecionar ') + it.name" @click.stop="toggle(it, i, $event)"><Icon :name="sel.has(it.path) ? 'checkboxon' : 'checkbox'" /></button>
           <div class="gthumb">
             <img v-if="thumb(it)" :src="thumb(it)" :alt="''" loading="lazy" @error="$event.target.remove()" />
             <Icon :name="fIcon(it)" :class="fCls(it)" />
@@ -618,23 +619,23 @@ const headBrand = computed(() => brandOf(source.value, dirPath.value));
 
     <div v-if="mq" class="marquee" :style="{ left: mq.left + 'px', top: mq.top + 'px', width: mq.width + 'px', height: mq.height + 'px' }"></div>
     <div v-if="upBox" class="dlg-scrim" @click.self="upBox = false" @keydown.esc="upBox = false">
-      <div class="dlg upbox" role="dialog" aria-label="Enviar para esta pasta">
-        <h2>Enviar para {{ folderName }}</h2>
+      <div class="dlg upbox" role="dialog" :aria-label="tr('Enviar para esta pasta')">
+        <h2>{{ tr('Enviar para ') }}{{ folderName }}</h2>
         <button type="button" class="upzone" @click="boxPick(false)">
           <Icon name="upload" />
-          <b>Solte aqui pastas e arquivos</b>
-          <span>ou clique para escolher arquivos</span>
+          <b>{{ tr('Solte aqui pastas e arquivos') }}</b>
+          <span>{{ tr('ou clique para escolher arquivos') }}</span>
         </button>
-        <button type="button" class="linkbtn" @click="boxPick(true)">Escolher uma pasta inteira</button>
-        <div class="dlg-act"><button class="btn" type="button" @click="upBox = false">Cancelar</button></div>
+        <button type="button" class="linkbtn" @click="boxPick(true)">{{ tr('Escolher uma pasta inteira') }}</button>
+        <div class="dlg-act"><button class="btn" type="button" @click="upBox = false">{{ tr('Cancelar') }}</button></div>
       </div>
     </div>
     <PcPicker v-if="pcRoot" :root="pcRoot" :dest="folderName" :send-now="pcSend" @done="onPcDone" @close="pcRoot = null" />
-    <div v-if="dragging" class="dropzone"><div><Icon name="upload" /><b>Solte para enviar para {{ folderName }}</b></div></div>
+    <div v-if="dragging" class="dropzone"><div><Icon name="upload" /><b>{{ tr('Solte para enviar para ') }}{{ folderName }}</b></div></div>
     <FolderStyle v-if="styleFor" :source="source" :path="styleFor.path" :name="styleFor.name" @close="styleFor = null" />
     <ItemMenu v-if="menu" :x="menu.x" :y="menu.y" :entries="menu.entries" @pick="menuPick" @close="menu = null" />
     <FileViewer v-if="openFile" :source="source" :item="openFile" :siblings="siblingsFiles" :can-modify="canModify" :can-download="canDownload"
       @close="closeViewer" @go="open" @saved="load(true)" @delete="doDelete([$event])" @share="shareItem(source, $event)" />
-    <div v-else-if="isFile && !loading && !error" class="vazio">Arquivo não encontrado.</div>
+    <div v-else-if="isFile && !loading && !error" class="vazio">{{ tr('Arquivo não encontrado.') }}</div>
   </div>
 </template>

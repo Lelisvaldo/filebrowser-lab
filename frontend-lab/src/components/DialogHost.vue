@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, watch, nextTick, computed } from "vue";
 import Icon from "./Icon.vue";
 import { dialog, closeDialog } from "@/store/dialogs";
@@ -86,22 +87,22 @@ const cancel = () => closeDialog(dialog.kind === "confirm" || dialog.kind === "i
         <div class="pick-src">
           <button v-for="s in sourceNames" :key="s" type="button" class="chipb" :aria-pressed="s === src" @click="pickSource(s)">{{ s }}</button>
         </div>
-        <div class="pick-dest"><Icon name="folderopen" /><span>Destino:</span>
+        <div class="pick-dest"><Icon name="folderopen" /><span>{{ tr('Destino:') }}</span>
           <span class="pd-c"><template v-for="(c, i) in trail" :key="c.path"><span v-if="i">/</span><b v-if="i === trail.length - 1">{{ c.name }}</b><button v-else type="button" @click="go(c.path)">{{ c.name }}</button></template></span></div>
         <div class="pick-list">
-          <button v-if="cur !== '/'" type="button" class="pick-row pick-up" @click="go(parentOf(cur))"><Icon name="back" /><span>Voltar para a pasta de cima</span></button>
+          <button v-if="cur !== '/'" type="button" class="pick-row pick-up" @click="go(parentOf(cur))"><Icon name="back" /><span>{{ tr('Voltar para a pasta de cima') }}</span></button>
           <button v-for="d in dirs" :key="d.path" type="button" class="pick-row" :class="{ clash: clashSet.has(d.name) }" @click="go(d.path)">
-            <Icon name="folder" /><span>{{ d.name }}</span><em v-if="clashSet.has(d.name)">já existe</em><Icon name="right" />
+            <Icon name="folder" /><span>{{ d.name }}</span><em v-if="clashSet.has(d.name)">{{ tr('já existe') }}</em><Icon name="right" />
           </button>
-          <div v-if="!dirs.length && !loading" class="pick-empty">Nenhuma subpasta aqui. Você pode usar esta pasta.</div>
-          <div v-for="f in shownFiles" :key="f.path" class="pick-row pick-file" :class="{ clash: clashSet.has(f.name) }" :title="f.name"><Icon name="file" /><span>{{ f.name }}</span><em v-if="clashSet.has(f.name)">já existe</em></div>
+          <div v-if="!dirs.length && !loading" class="pick-empty">{{ tr('Nenhuma subpasta aqui. Você pode usar esta pasta.') }}</div>
+          <div v-for="f in shownFiles" :key="f.path" class="pick-row pick-file" :class="{ clash: clashSet.has(f.name) }" :title="f.name"><Icon name="file" /><span>{{ f.name }}</span><em v-if="clashSet.has(f.name)">{{ tr('já existe') }}</em></div>
           <div v-if="fileRows.length > shownFiles.length" class="pick-empty">+ {{ fileRows.length - shownFiles.length }} arquivos</div>
         </div>
-        <div v-if="clashNote.length" class="pick-warn" role="alert"><Icon name="warning" /><span><b>Já existe nesta pasta:</b> {{ clashNote.map((c) => c.from).join(", ") }}. Nada será sobrescrito: o {{ (dialog.extra?.verb || "item").toLowerCase() === "mover" ? "movido" : "copiado" }} ficará como <b>{{ clashNote.map((c) => c.to).join(", ") }}</b>.</span></div>
+        <div v-if="clashNote.length" class="pick-warn" role="alert"><Icon name="warning" /><span><b>{{ tr('Já existe nesta pasta:') }}</b> {{ clashNote.map((c) => c.from).join(", ") }}. Nada será sobrescrito: o {{ (dialog.extra?.verb || "item").toLowerCase() === "mover" ? "movido" : "copiado" }} ficará como <b>{{ clashNote.map((c) => c.to).join(", ") }}</b>.</span></div>
       </template>
       <div class="dlg-b">
-        <button v-if="dialog.kind !== 'info'" type="button" class="btn" @click="cancel">Cancelar</button>
-        <button type="submit" class="btn pri" :class="{ danger: dialog.danger }" :ref="dialog.kind === 'confirm' || dialog.kind === 'info' ? 'input' : undefined">{{ dialog.kind === 'folder' ? (dialog.extra?.verb || 'Escolher') + ' nesta pasta' : dialog.confirm }}</button>
+        <button v-if="dialog.kind !== 'info'" type="button" class="btn" @click="cancel">{{ tr('Cancelar') }}</button>
+        <button type="submit" class="btn pri" :class="{ danger: dialog.danger }" :ref="dialog.kind === 'confirm' || dialog.kind === 'info' ? 'input' : undefined">{{ dialog.kind === 'folder' ? tr('{verbo} nesta pasta', { verbo: tr(dialog.extra?.verb || 'Escolher') }) : dialog.confirm }}</button>
       </div>
     </form>
   </div>

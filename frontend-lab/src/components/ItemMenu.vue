@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, watch, nextTick, onMounted, onBeforeUnmount } from "vue";
 import Icon from "./Icon.vue";
 
@@ -27,7 +28,7 @@ onBeforeUnmount(() => { document.removeEventListener("mousedown", away); documen
   <div ref="el" class="ctx" role="menu" :style="pos">
     <template v-for="(e, i) in entries" :key="i">
       <div v-if="e.sep" class="ctx-sep"></div>
-      <button v-else class="ctx-i" :class="{ danger: e.danger }" role="menuitem" @click="emit('pick', e.id)"><Icon :name="e.icon" /><span>{{ e.label }}</span></button>
+      <button v-else class="ctx-i" :class="{ danger: e.danger }" role="menuitem" @click="emit('pick', e.id)"><Icon :name="e.icon" /><span>{{ tr(e.label) }}</span></button>
     </template>
   </div>
 </template>

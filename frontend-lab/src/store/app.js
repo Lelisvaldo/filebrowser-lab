@@ -1,3 +1,4 @@
+import { t as tr } from "@/lib/i18n";
 import { reactive } from "vue";
 import * as authApi from "@/api/auth";
 import * as filesApi from "@/api/files";
@@ -76,7 +77,7 @@ const TOAST_MAX = 3;
 // kind: "ok" (verde), "info" (âmbar, aviso) ou "err" (vermelho). O tempo vem do tipo; a barrinha mostra a contagem.
 export function toast(text, kind = "ok") {
   const k = TOAST_MS[kind] ? kind : "ok";
-  app.toasts.push({ id: Math.random().toString(36).slice(2), text, kind: k, ms: TOAST_MS[k] });
+  app.toasts.push({ id: Math.random().toString(36).slice(2), text: tr(text), kind: k, ms: TOAST_MS[k] });
   if (app.toasts.length > TOAST_MAX) app.toasts.splice(0, app.toasts.length - TOAST_MAX);
 }
 
