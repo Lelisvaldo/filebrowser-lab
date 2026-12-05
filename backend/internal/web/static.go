@@ -81,7 +81,7 @@ func spaContentSecurityPolicy(nonce string) string {
 	for _, origin := range onlyOfficeScriptSrcOrigins() {
 		policy += " " + origin
 	}
-	policy += "; worker-src blob:"
+	policy += "; worker-src 'self' blob:"
 	return policy
 }
 
