@@ -1,4 +1,5 @@
 <script setup>
+import { t } from "@/lib/i18n";
 // Marca do filebrowser-lab: disco escuro com pasta laranja → rosa e barra de uso ciano.
 defineProps({ size: { type: Number, default: 46 }, text: { type: Boolean, default: true } });
 const id = "lg" + Math.random().toString(36).slice(2, 7);
@@ -19,6 +20,6 @@ const id = "lg" + Math.random().toString(36).slice(2, 7);
       <circle cx="18.8" cy="27.6" r="1.1" fill="#01ced3" />
       <rect x="20.9" y="26.5" width="8.1" height="2.2" rx="1.1" :fill="'url(#' + id + 'b)'" />
     </svg>
-    <span v-if="text" class="lt"><b>file<i>browser</i></b><small>seu servidor de arquivos</small></span>
+    <span v-if="text" class="lt"><b>file<i>browser</i></b><small>{{ t("seu servidor de arquivos") }}</small></span>
   </span>
 </template>

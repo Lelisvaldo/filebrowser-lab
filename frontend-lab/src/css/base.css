@@ -281,3 +281,4 @@ body.cfg-open .cfg{display:flex}body.cfg-open .cfg-scrim{display:block}
 .davrow{display:flex;align-items:center;gap:8px}
 .davrow code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:.82rem;user-select:text}
 .brandcell{text-decoration:none;color:inherit;cursor:pointer}
+.lg-idioma{position:fixed;top:max(12px,env(safe-area-inset-top,0px));right:calc(max(12px,env(safe-area-inset-right,0px)) + 52px);z-index:2;min-width:44px;font-weight:600;font-size:.8rem}

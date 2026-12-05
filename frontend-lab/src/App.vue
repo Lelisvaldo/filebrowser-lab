@@ -24,6 +24,7 @@ import { iconForSource, hueOf } from "@/lib/sourceIcons";
 import { routeFor } from "@/lib/paths";
 import { appName } from "@/lib/config";
 import { bytes } from "@/lib/format";
+import { t } from "@/lib/i18n";
 
 const route = useRoute();
 const router = useRouter();
@@ -39,7 +40,7 @@ function toggleMenu() {
   if (isMobile()) setUi({ menuOpen: !ui.menuOpen });
   else setUi({ rail: !ui.rail });
 }
-const menuLabel = computed(() => (isMobile() ? "Abrir menu" : ui.rail ? "Expandir menu" : "Recolher menu"));
+const menuLabel = computed(() => (isMobile() ? t("Abrir menu") : ui.rail ? t("Expandir menu") : t("Recolher menu")));
 // Puxar para atualizar (celular): a página não rola inteira, então o gesto nativo do navegador não dispara.
 const pull = ref(0);
 const pulling = ref(false);
@@ -140,24 +141,24 @@ const usbPath = (d) => routeFor("Pendrives", "/" + d.name + "/");
   <template v-else>
     <div class="app">
       <header class="top">
-        <router-link class="brandcell" to="/" title="Início" aria-label="Início"><Logo :size="46" /></router-link>
+        <router-link class="brandcell" to="/" :title="t('Início')" :aria-label="t('Início')"><Logo :size="46" /></router-link>
         <div class="navbar">
           <button class="ib" :aria-label="menuLabel" :title="menuLabel" @click="toggleMenu"><Icon name="menu" /></button>
           <span class="crumbtop">{{ page.title }}</span>
           <span class="sp"></span>
           <form class="busca" :class="{ open: searchOpen }" role="search" @submit.prevent="runSearch">
-            <button class="ib sbtn" type="button" aria-label="Buscar" title="Buscar (/)" @click="toggleSearch"><Icon name="search" /></button>
-            <input id="busca" v-model="q" type="search" placeholder="Buscar arquivos…" aria-label="Buscar arquivos" autocomplete="off" @keydown.esc="searchOpen = false" />
+            <button class="ib sbtn" type="button" :aria-label="t('Buscar')" :title="t('Buscar (/)')" @click="toggleSearch"><Icon name="search" /></button>
+            <input id="busca" v-model="q" type="search" :placeholder="t('Buscar arquivos…')" :aria-label="t('Buscar arquivos')" autocomplete="off" @keydown.esc="searchOpen = false" />
           </form>
           <span v-if="usbOn && usbCount" class="ibw">
-            <button class="ib" type="button" :title="usbCount + (usbCount === 1 ? ' pendrive ligado' : ' pendrives ligados')" :aria-label="'Pendrives: ' + usbCount + (usbCount === 1 ? ' ligado' : ' ligados')" :aria-expanded="ui.usbOpen" @click="setUi({ usbOpen: !ui.usbOpen, transfersOpen: false, userOpen: false })"><Icon name="usb" /></button>
+            <button class="ib" type="button" :title="usbCount + t(usbCount === 1 ? ' pendrive ligado' : ' pendrives ligados')" :aria-label="t('Pendrives: ') + usbCount + t(usbCount === 1 ? ' ligado' : ' ligados')" :aria-expanded="ui.usbOpen" @click="setUi({ usbOpen: !ui.usbOpen, transfersOpen: false, userOpen: false })"><Icon name="usb" /></button>
             <span class="badge ok">{{ usbCount }}</span>
           </span>
           <span class="ibw">
-            <button class="ib" aria-label="Transferências" title="Transferências" :aria-expanded="ui.transfersOpen" @click="setUi({ transfersOpen: !ui.transfersOpen, usbOpen: false, userOpen: false })"><Icon name="transfer" /></button>
+            <button class="ib" :aria-label="t('Transferências')" :title="t('Transferências')" :aria-expanded="ui.transfersOpen" @click="setUi({ transfersOpen: !ui.transfersOpen, usbOpen: false, userOpen: false })"><Icon name="transfer" /></button>
             <span v-if="activeCount" class="badge">{{ activeCount }}</span>
           </span>
-                    <button class="ib avb" :aria-label="'Conta de ' + userName" :title="userName" :aria-expanded="ui.userOpen" @click="setUi({ userOpen: !(ui.userOpen && ui.userFrom === 'top'), userFrom: 'top', usbOpen: false, transfersOpen: false })"><span class="av">{{ initial }}</span></button>
+                    <button class="ib avb" :aria-label="t('Conta de ') + userName" :title="userName" :aria-expanded="ui.userOpen" @click="setUi({ userOpen: !(ui.userOpen && ui.userFrom === 'top'), userFrom: 'top', usbOpen: false, transfersOpen: false })"><span class="av">{{ initial }}</span></button>
         </div>
       </header>
 
@@ -166,43 +167,43 @@ const usbPath = (d) => routeFor("Pendrives", "/" + d.name + "/");
       <UserPop />
       <TransferDock />
 
-      <nav class="side" aria-label="Locais">
+      <nav class="side" :aria-label="t('Locais')">
         <div class="scroll">
-          <router-link class="nav" to="/" title="Este servidor" :aria-current="route.name === 'home' ? 'true' : undefined"><Icon name="server" class="hue h-blue" /><span class="t">{{ app.host || "Este servidor" }}</span></router-link>
-          <div class="grp">Pastas</div>
+          <router-link class="nav" to="/" :title="t('Este servidor')" :aria-current="route.name === 'home' ? 'true' : undefined"><Icon name="server" class="hue h-blue" /><span class="t">{{ app.host || t('Este servidor') }}</span></router-link>
+          <div class="grp">{{ t('Pastas') }}</div>
           <template v-for="s in userSources()" :key="s.name">
             <router-link class="nav" :class="{ dropT: dropRoot === s.name }" :to="sidePath(s.name)" :title="s.name" :aria-current="route.params.source === s.name ? 'true' : undefined"
               @dragover="rootOver(s.name, $event)" @dragleave="dropRoot = ''" @drop="rootDrop(s.name, $event)"><Icon :name="iconForSource(s.name)" :class="hueOf(s.name)" /><span class="t">{{ s.name }}</span>
-              <button class="tw tw-root" type="button" :aria-label="isOpen(s.name, '/') ? 'Recolher pastas' : 'Mostrar pastas'" :aria-expanded="isOpen(s.name, '/')" @click.stop.prevent="toggleOpen(s.name, '/')"><Icon name="chev" :class="{ open: isOpen(s.name, '/') }" /></button></router-link>
+              <button class="tw tw-root" type="button" :aria-label="isOpen(s.name, '/') ? t('Recolher pastas') : t('Mostrar pastas')" :aria-expanded="isOpen(s.name, '/')" @click.stop.prevent="toggleOpen(s.name, '/')"><Icon name="chev" :class="{ open: isOpen(s.name, '/') }" /></button></router-link>
             <FolderTree v-if="isOpen(s.name, '/')" :source="s.name" path="/" :depth="1" />
           </template>
           <template v-if="hasUsbSource() && usbOn">
-            <div class="grp">Pendrives</div>
-            <span v-for="d in app.usb.filter((x) => !x.mounted)" :key="d.uuid" class="nav usb-down" :title="d.name + ' está desmontado: tire e espete de novo'"><Icon name="usb" /><span class="t">{{ d.name }}</span></span>
+            <div class="grp">{{ t('Pendrives') }}</div>
+            <span v-for="d in app.usb.filter((x) => !x.mounted)" :key="d.uuid" class="nav usb-down" :title="d.name + t(' está desmontado: tire e espete de novo')"><Icon name="usb" /><span class="t">{{ d.name }}</span></span>
             <router-link v-for="d in app.usb.filter((x) => x.mounted)" :key="d.uuid" class="nav usb" :to="usbPath(d)" :title="d.name"
               :aria-current="route.params.source === 'Pendrives' && String(route.params.rest || '').startsWith(d.name + '/') ? 'true' : undefined">
               <Icon name="usb" />
               <span class="t"><span class="un">{{ d.name }}</span>
                 <template v-if="d.size"><span class="bar ubar" :class="{ cheio: usbPct(d) >= 90 }"><i :style="{ width: usbPct(d) + '%' }"></i></span>
-                <span class="us">{{ bytes(d.size - (d.free || 0)) }} de {{ bytes(d.size) }}</span></template></span>
-              <span v-if="d.ejectable" class="ej" role="button" tabindex="0" :aria-label="'Remover ' + d.name" title="Remover com segurança"
+                <span class="us">{{ bytes(d.size - (d.free || 0)) }} {{ t('de') }} {{ bytes(d.size) }}</span></template></span>
+              <span v-if="d.ejectable" class="ej" role="button" tabindex="0" :aria-label="t('Remover ') + d.name" :title="t('Remover com segurança')"
                 @click.prevent.stop="eject(d)" @keydown.enter.prevent.stop="eject(d)"><Icon name="eject" /></span>
-              <button class="tw tw-root" type="button" :aria-label="isOpen('Pendrives', usbDir(d)) ? 'Recolher pastas' : 'Mostrar pastas'" :aria-expanded="isOpen('Pendrives', usbDir(d))" @click.stop.prevent="toggleOpen('Pendrives', usbDir(d))"><Icon name="chev" :class="{ open: isOpen('Pendrives', usbDir(d)) }" /></button>
+              <button class="tw tw-root" type="button" :aria-label="isOpen('Pendrives', usbDir(d)) ? t('Recolher pastas') : t('Mostrar pastas')" :aria-expanded="isOpen('Pendrives', usbDir(d))" @click.stop.prevent="toggleOpen('Pendrives', usbDir(d))"><Icon name="chev" :class="{ open: isOpen('Pendrives', usbDir(d)) }" /></button>
             </router-link>
             <FolderTree v-for="d in app.usb.filter((x) => x.mounted && isOpen('Pendrives', usbDir(x)))" :key="'t' + d.uuid" source="Pendrives" :path="usbDir(d)" :depth="1" />
-            <div v-if="!app.usb.length" class="sem-usb"><Icon name="usb" /><span class="t">Nenhum conectado</span></div>
+            <div v-if="!app.usb.length" class="sem-usb"><Icon name="usb" /><span class="t">{{ t('Nenhum conectado') }}</span></div>
           </template>
           <template v-if="prefs.pins.length">
-            <div class="grp">Atalhos</div>
+            <div class="grp">{{ t('Atalhos') }}</div>
             <router-link v-for="p in prefs.pins" :key="p.source + p.path" class="nav pin" :to="routeFor(p.source, p.path)" :title="p.source + p.path"><Icon :name="folderLook(p.source, p.path).icon" :class="folderLook(p.source, p.path).cls" /><span class="t">{{ p.name }}</span>
-              <span class="ej" role="button" tabindex="0" aria-label="Tirar do menu" title="Tirar do menu" @click.prevent.stop="togglePin(p.source, p.path)" @keydown.enter.prevent.stop="togglePin(p.source, p.path)"><Icon name="dismiss" /></span></router-link>
+              <span class="ej" role="button" tabindex="0" :aria-label="t('Tirar do menu')" :title="t('Tirar do menu')" @click.prevent.stop="togglePin(p.source, p.path)" @keydown.enter.prevent.stop="togglePin(p.source, p.path)"><Icon name="dismiss" /></span></router-link>
           </template>
-          <div class="grp">Ferramentas</div>
-          <router-link class="nav" to="/limpeza" title="Limpeza: o que mais ocupa espaço" :aria-current="route.name === 'cleanup' ? 'true' : undefined"><Icon name="broom" class="hue h-yellow" /><span class="t">Limpeza</span></router-link>
+          <div class="grp">{{ t('Ferramentas') }}</div>
+          <router-link class="nav" to="/limpeza" :title="t('Limpeza: o que mais ocupa espaço')" :aria-current="route.name === 'cleanup' ? 'true' : undefined"><Icon name="broom" class="hue h-yellow" /><span class="t">{{ t('Limpeza') }}</span></router-link>
         </div>
         <div class="foot">
-          <router-link class="nav lixo" to="/lixeira" title="Lixeira" :aria-current="route.name === 'trash' ? 'true' : undefined"><Icon name="trash" class="hue h-red" /><span class="t">Lixeira</span><span v-if="trash.count" class="cnt">{{ trash.count }}</span></router-link>
-          <button class="nav usr" type="button" :aria-label="'Conta de ' + userName" :title="userName" :aria-expanded="ui.userOpen" @click="setUi({ userOpen: !(ui.userOpen && ui.userFrom === 'side'), userFrom: 'side', usbOpen: false, transfersOpen: false })"><span class="av">{{ initial }}</span><span class="t">{{ userName }}</span><Icon name="chev" class="usrchev" /></button>
+          <router-link class="nav lixo" to="/lixeira" :title="t('Lixeira')" :aria-current="route.name === 'trash' ? 'true' : undefined"><Icon name="trash" class="hue h-red" /><span class="t">{{ t('Lixeira') }}</span><span v-if="trash.count" class="cnt">{{ trash.count }}</span></router-link>
+          <button class="nav usr" type="button" :aria-label="t('Conta de ') + userName" :title="userName" :aria-expanded="ui.userOpen" @click="setUi({ userOpen: !(ui.userOpen && ui.userFrom === 'side'), userFrom: 'side', usbOpen: false, transfersOpen: false })"><span class="av">{{ initial }}</span><span class="t">{{ userName }}</span><Icon name="chev" class="usrchev" /></button>
         </div>
       </nav>
       <div class="scrim" @click="setUi({ menuOpen: false })"></div>
@@ -211,17 +212,17 @@ const usbPath = (d) => routeFor("Pendrives", "/" + d.name + "/");
         <div class="ptr" :class="{ spin: refreshing, drag: pulling }" :style="{ transform: 'translate(-50%,' + (pull - 44) + 'px)', opacity: pull > 6 ? 1 : 0 }" aria-hidden="true"><Icon name="refresh" /></div>
         <router-view />
         <footer v-if="status.show" class="statusbar" aria-live="polite">
-          <span v-if="status.total > 0" class="sb-disk"><span class="sb-mini"><i :style="{ width: Math.min(100, Math.round(status.used / status.total * 100)) + '%' }"></i></span>{{ bytes(status.used) }} usados de {{ bytes(status.total) }}</span>
+          <span v-if="status.total > 0" class="sb-disk"><span class="sb-mini"><i :style="{ width: Math.min(100, Math.round(status.used / status.total * 100)) + '%' }"></i></span>{{ t('{used} usados de {total}', { used: bytes(status.used), total: bytes(status.total) }) }}</span>
           <span v-else-if="status.label" class="sb-disk">{{ status.label }}</span>
           <span class="sp"></span>
           <template v-if="status.selCount">
-            <span class="sb-n">de {{ status.count }} {{ status.noun }}</span><span class="sb-sep"></span>
-            <span class="sb-sel"><b>{{ status.selCount }}</b> {{ status.selCount === 1 ? "selecionado" : "selecionados" }}<template v-if="status.selSize"> · <b>{{ bytes(status.selSize) }}</b></template></span>
+            <span class="sb-n">{{ t('de') }} {{ status.count }} {{ t(status.noun) }}</span><span class="sb-sep"></span>
+            <span class="sb-sel"><b>{{ status.selCount }}</b> {{ t(status.selCount === 1 ? 'selecionado' : 'selecionados') }}<template v-if="status.selSize"> · <b>{{ bytes(status.selSize) }}</b></template></span>
           </template>
           <template v-else>
-            <span class="sb-n"><b>{{ status.count }}</b> {{ status.count === 1 ? status.noun.replace(/s$/, "").replace("iten", "item") : status.noun }}</span>
-            <template v-if="status.noun === 'itens'"><span class="sb-sep sb-opt"></span><span class="sb-opt">{{ status.folders }} {{ status.folders === 1 ? "pasta" : "pastas" }} · {{ status.files }} {{ status.files === 1 ? "arquivo" : "arquivos" }}</span></template>
-            <template v-if="status.size"><span class="sb-sep"></span><span>soma <b>{{ bytes(status.size) }}</b></span></template>
+            <span class="sb-n"><b>{{ status.count }}</b> {{ t(status.count === 1 ? status.noun.replace(/s$/, "").replace("iten", "item") : status.noun) }}</span>
+            <template v-if="status.noun === 'itens'"><span class="sb-sep sb-opt"></span><span class="sb-opt">{{ status.folders }} {{ t(status.folders === 1 ? 'pasta' : 'pastas') }} · {{ status.files }} {{ t(status.files === 1 ? 'arquivo' : 'arquivos') }}</span></template>
+            <template v-if="status.size"><span class="sb-sep"></span><span>{{ t('soma') }} <b>{{ bytes(status.size) }}</b></span></template>
           </template>
         </footer>
       </main>
