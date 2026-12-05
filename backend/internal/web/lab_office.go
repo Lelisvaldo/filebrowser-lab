@@ -238,7 +238,7 @@ func labOfficeConvertHandler(w http.ResponseWriter, r *http.Request, d *Context)
 	base := strings.TrimSuffix(filepath.Base(real), filepath.Ext(real))
 	name := base + "." + req.To
 	for i := 1; ; i++ {
-		if _, err := os.Stat(filepath.Join(destDir, name)); os.IsNotExist(err) {
+		if _, err := os.Lstat(filepath.Join(destDir, name)); os.IsNotExist(err) {
 			break
 		}
 		name = fmt.Sprintf("%s (%d).%s", base, i, req.To)
