@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/gtsteffaniak/filebrowser/backend/internal/adapters/fs/files"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/users"
 	"github.com/gtsteffaniak/filebrowser/backend/pkg/settings"
 )
@@ -21,6 +22,40 @@ func configureHTTPRouter(router, api, publicRoutes, publicApi *http.ServeMux) {
 	// health routes
 	api.HandleFunc("GET /health", healthHandler)
 	publicApi.HandleFunc("GET /health", healthHandler)
+
+	// filebrowser-lab: pendrives (ponte com o usb-manager do servidor)
+	api.HandleFunc("GET /lab/host", withUser(hostHandler))
+	api.HandleFunc("GET /lab/passkeys", withUser(passkeysHandler))
+	api.HandleFunc("GET /lab/job", withUser(labJobHandler))
+	api.HandleFunc("GET /lab/archive/list", withUser(labArchiveListHandler))
+	api.HandleFunc("GET /lab/archive/file", withUser(labArchiveFileHandler))
+	api.HandleFunc("POST /lab/archive/edit", withUser(labArchiveEditHandler))
+	api.HandleFunc("POST /lab/archive/add", withUser(labArchiveAddHandler))
+	api.HandleFunc("POST /lab/archive/create", withUser(labArchiveCreateHandler))
+	api.HandleFunc("POST /lab/archive/extract", withUser(labArchiveExtractHandler))
+	api.HandleFunc("GET /lab/office/pdf", withUser(labOfficePDFHandler))
+	api.HandleFunc("POST /lab/office/convert", withUser(labOfficeConvertHandler))
+	api.HandleFunc("GET /lab/cloud", withAdmin(labCloudListHandler))
+	api.HandleFunc("DELETE /lab/cloud", withAdmin(labCloudDisconnectHandler))
+	api.HandleFunc("PUT /lab/cloud/app", withAdmin(labCloudAppHandler))
+	api.HandleFunc("POST /lab/cloud/start", withAdmin(labCloudStartHandler))
+	api.HandleFunc("POST /lab/cloud/senha", withAdmin(labCloudLoginHandler))
+	api.HandleFunc("GET /lab/cloud/quota", withAdmin(labCloudQuotaHandler))
+	api.HandleFunc("POST /lab/cloud/colar", withAdmin(labCloudPasteHandler))
+	api.HandleFunc("POST /lab/cloud/mode", withAdmin(labCloudModeHandler))
+	api.HandleFunc("POST /lab/cloud/computadores", withAdmin(labCloudComputersHandler))
+	labCloudAutoStart()
+	api.HandleFunc("GET /lab/trash", withUser(labTrashListHandler))
+	api.HandleFunc("POST /lab/trash/restore", withUser(labTrashRestoreHandler))
+	api.HandleFunc("POST /lab/trash/purge", withUser(labTrashPurgeHandler))
+	api.HandleFunc("GET /lab/cloud/trash", withAdmin(labCloudTrashListHandler))
+	api.HandleFunc("POST /lab/cloud/trash/restore", withAdmin(labCloudTrashRestoreHandler))
+	api.HandleFunc("POST /lab/cloud/trash/purge", withAdmin(labCloudTrashPurgeHandler))
+	files.StartTrashJanitor()
+	api.HandleFunc("GET /lab/cloud/callback", withoutUser(labCloudCallbackHandler))
+	api.HandleFunc("POST /lab/cloud/refresh", withUser(labCloudRefreshHandler))
+	api.HandleFunc("GET /usb", withUser(usbListHandler))
+	api.HandleFunc("POST /usb/{uuid}/eject", withUser(usbEjectHandler))
 
 	// ========================================
 	// User Routes - /api/users/ (with public routes)
@@ -50,6 +85,8 @@ func configureHTTPRouter(router, api, publicRoutes, publicApi *http.ServeMux) {
 	api.HandleFunc("GET /auth/oidc/login", withRateLimit(AuthRateLimitOIDC, oidcLoginHandler))
 	api.HandleFunc("POST /auth/webauthn/begin-login", withoutUser(withRateLimitChain(AuthRateLimitCredential, beginPasskeyLoginHandler)))
 	api.HandleFunc("POST /auth/webauthn/finish-login", withoutUser(withRateLimitChain(AuthRateLimitCredential, finishPasskeyLoginHandler)))
+	api.HandleFunc("POST /auth/webauthn/begin-passwordless", withoutUser(withRateLimitChain(AuthRateLimitCredential, beginPasswordlessLoginHandler)))
+	api.HandleFunc("POST /auth/webauthn/finish-passwordless", withoutUser(withRateLimitChain(AuthRateLimitCredential, finishPasswordlessLoginHandler)))
 	api.HandleFunc("POST /auth/webauthn/begin-register", withUser(withRateLimitChain(AuthRateLimitAuthenticated, beginPasskeyRegistrationHandler)))
 	api.HandleFunc("POST /auth/webauthn/finish-register", withUser(withRateLimitChain(AuthRateLimitAuthenticated, finishPasskeyRegistrationHandler)))
 	api.HandleFunc("DELETE /auth/webauthn/{id}", withUser(withRateLimitChain(AuthRateLimitAuthenticated, deletePasskeyCredentialHandler)))

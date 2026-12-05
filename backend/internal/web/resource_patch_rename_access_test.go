@@ -13,6 +13,7 @@ import (
 	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
 )
 
+// filebrowser-lab: o nosso sufixo de nome repetido é " (2)".
 func TestResourcePatchHandler_CopyRename_DeniesDeniedVersionSuffix(t *testing.T) {
 	_, sourceRoot, sourceName, username := setupExtractAccessPolicyTest(t)
 	destDir := filepath.Join(sourceRoot, "dest")
@@ -27,8 +28,8 @@ func TestResourcePatchHandler_CopyRename_DeniesDeniedVersionSuffix(t *testing.T)
 	if err := os.WriteFile(existing, []byte("existing"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	denied := filepath.Join(destDir, "report(1).txt")
-	if err := state.DenyUser(sourceRoot, utils.IndexPathFromNormalized("/dest/report(1).txt", false), username); err != nil {
+	denied := filepath.Join(destDir, "report (2).txt")
+	if err := state.DenyUser(sourceRoot, utils.IndexPathFromNormalized("/dest/report (2).txt", false), username); err != nil {
 		t.Fatal(err)
 	}
 

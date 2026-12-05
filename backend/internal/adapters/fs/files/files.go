@@ -647,7 +647,26 @@ func extractVideoMetadata(ctx context.Context, item *iteminfo.ExtendedItemInfo, 
 // symlink resolution to the caller's scope ("" or "/" = source root only). The
 // entry itself is removed: a symlink leaf is deleted, never followed, and an
 // intermediate symlinked component cannot carry the delete outside the bound.
+// filebrowser-lab (HL-129): nas fontes com lixeira o item vai para a lixeira.
 func DeleteFiles(source, boundIndexPath, indexPath string, isDir bool) error {
+	return DeleteFilesBy(source, boundIndexPath, indexPath, isDir, "")
+}
+
+// removeOrTrash: lixeira nas fontes que têm (e nunca de dentro da própria lixeira), apagar de vez nas outras.
+func removeOrTrash(index *indexing.Index, source, absPath string, isDir bool, actor string) error {
+	if LabTrashEnabled(source) && !inLabTrash(index.Path, absPath) {
+		rel := index.MakeIndexPath(absPath, isDir).String()
+		if actor == "" {
+			actor = "sistema"
+		}
+		_, err := TrashMove(index.Path, source, rel, absPath, isDir, actor)
+		return err
+	}
+	return os.RemoveAll(absPath)
+}
+
+// DeleteFilesBy é o DeleteFiles com o nome de quem apagou (vai para a lixeira dele).
+func DeleteFilesBy(source, boundIndexPath, indexPath string, isDir bool, actor string) error {
 	index := indexing.GetIndex(source)
 	if index == nil {
 		return fmt.Errorf("could not get index: %v ", source)
@@ -663,13 +682,14 @@ func DeleteFiles(source, boundIndexPath, indexPath string, isDir bool) error {
 
 	if index.Config.ResolvedRules.IndexingDisabled {
 		// Indexing disabled, just delete the file
-		return os.RemoveAll(realPath)
+		return removeOrTrash(index, source, realPath, isDir, actor)
 	}
 
 	indexPath = index.MakeIndexPath(indexPath, isDir).String()
 
+
 	// Perform the physical deletion
-	err = os.RemoveAll(realPath)
+	err = removeOrTrash(index, source, realPath, isDir, actor)
 	if err != nil {
 		return err
 	}

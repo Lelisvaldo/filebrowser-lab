@@ -305,7 +305,7 @@ func resourceDeleteHandler(w http.ResponseWriter, r *http.Request, d *Context) (
 	}
 
 	adjustments := prepareDeleteQuotaAdjustments(d, source, fullIndexPath, fileInfo)
-	err = files.DeleteFiles(source, userScope, fullIndexPath, fileInfo.Type == "directory")
+	err = files.DeleteFilesBy(source, userScope, fullIndexPath, fileInfo.Type == "directory", d.User.Username)
 	if err != nil {
 		return ErrToStatus(err), err
 	}
@@ -338,7 +338,7 @@ func publicDeleteHandler(w http.ResponseWriter, r *http.Request, d *Context) (in
 	boundIndexPath := utils.JoinScopedIndexPath(userScope, shareRelPath)
 	sourceName := d.Share.GetSourceName()
 	adjustments := prepareDeleteQuotaAdjustments(d, sourceName, fullIndexPath, fileInfo)
-	err = files.DeleteFiles(d.Share.SourcePath, boundIndexPath, fullIndexPath, fileInfo.Type == "directory")
+	err = files.DeleteFilesBy(d.Share.SourcePath, boundIndexPath, fullIndexPath, fileInfo.Type == "directory", "link compartilhado")
 	if err != nil {
 		logger.Errorf("public delete handler: error deleting resource with error %v", err)
 		return http.StatusInternalServerError, fmt.Errorf("an error occured while deleting the resource")
@@ -377,6 +377,7 @@ type MoveCopyRequest struct {
 	Action    string         `json:"action"`    // "copy", "move", or "rename"
 	Overwrite bool           `json:"overwrite"` // Overwrite if destination exists
 	Rename    bool           `json:"rename"`    // Auto-rename if destination exists
+	Job       string         `json:"job,omitempty"` // lab: id aleatório do cliente para consultar o progresso (GET /api/lab/job)
 }
 
 // MoveCopyResponse represents the response from a move/copy operation
@@ -511,7 +512,7 @@ func ResourceBulkDeleteHandler(w http.ResponseWriter, r *http.Request, d *Contex
 			fullIndexPath := utils.JoinScopedIndexPath(userScope, indexPath)
 
 			adjustments := prepareDeleteQuotaAdjustments(d, sourceName, fullIndexPath, fileInfo)
-			err = files.DeleteFiles(sourceName, boundIndexPath, fullIndexPath, fileInfo.Type == "directory")
+			err = files.DeleteFilesBy(sourceName, boundIndexPath, fullIndexPath, fileInfo.Type == "directory", "link compartilhado")
 			if err != nil {
 				logger.Errorf("resource bulk delete handler: error deleting file/directory: %v", err)
 				response.Failed = append(response.Failed, BulkDeleteItem{
@@ -592,7 +593,7 @@ func ResourceBulkDeleteHandler(w http.ResponseWriter, r *http.Request, d *Contex
 			}
 			fullIndexPath := utils.JoinScopedIndexPath(userScope, sanitizedPath)
 			adjustments := prepareDeleteQuotaAdjustments(d, item.Source, fullIndexPath, fileInfo)
-			err = files.DeleteFiles(item.Source, userScope, fullIndexPath, fileInfo.Type == "directory")
+			err = files.DeleteFilesBy(item.Source, userScope, fullIndexPath, fileInfo.Type == "directory", d.User.Username)
 			if err != nil {
 				response.Failed = append(response.Failed, BulkDeleteItem{
 					Source:  item.Source,
@@ -1375,6 +1376,13 @@ func ResourcePatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 		Failed:    make([]MoveCopyItem, 0),
 	}
 
+	// lab: progresso consultável (só mover/copiar; renomear é instantâneo)
+	var labJob *fileutils.Progress
+	if req.Job != "" && req.Action != "rename" && d.User != nil {
+		labJob = fileutils.StartJob(req.Job, d.User.ID, len(req.Items))
+		defer labJob.Finish(req.Job)
+	}
+
 	// Process each item
 	for _, item := range req.Items {
 		clientFromPath := item.FromPath
@@ -1592,17 +1600,35 @@ func ResourcePatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 			continue
 		}
 
-		// Auto-rename if requested
-		if req.Rename {
-			realDest = addVersionSuffix(realDest)
-			if !state.AccessPermittedAtRealPath(dstIdx, d.User.Username, realDest, isSrcDir) {
-				item.Message = "access denied to destination path"
-				if d.Share.Hash != "" {
-					response.Failed = append(response.Failed, MoveCopyItem{Message: item.Message})
+		// filebrowser-lab: nunca sobrescreve em silêncio. Se o destino já existe: renomeia para "nome (2)" quando
+		// pedido (rename) ou recusa ("destination already exists"), a não ser que overwrite tenha sido pedido.
+		if filepath.Clean(realSrc) != filepath.Clean(realDest) {
+			if _, statErr := os.Lstat(realDest); statErr == nil {
+				if req.Rename {
+					realDest = addVersionSuffix(realDest)
+					if !state.AccessPermittedAtRealPath(dstIdx, d.User.Username, realDest, isSrcDir) {
+						item.Message = "access denied to destination path"
+						if d.Share.Hash != "" {
+							response.Failed = append(response.Failed, MoveCopyItem{Message: item.Message})
+							continue
+						}
+						response.Failed = append(response.Failed, moveCopyWithClientPaths(item, clientFromPath, clientToPath))
+						continue
+					}
+					trailing := strings.HasSuffix(clientToPath, "/")
+					clientToPath = path.Join(path.Dir(strings.TrimSuffix(clientToPath, "/")), filepath.Base(realDest))
+					if trailing {
+						clientToPath += "/"
+					}
+				} else if !req.Overwrite {
+					item.Message = "destination already exists"
+					if d.Share.Hash != "" {
+						response.Failed = append(response.Failed, MoveCopyItem{Message: item.Message})
+						continue
+					}
+					response.Failed = append(response.Failed, moveCopyWithClientPaths(item, clientFromPath, clientToPath))
 					continue
 				}
-				response.Failed = append(response.Failed, moveCopyWithClientPaths(item, clientFromPath, clientToPath))
-				continue
 			}
 		}
 
@@ -1657,6 +1683,7 @@ func ResourcePatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 
 		// Perform the action
 		err = patchAction(r.Context(), patchActionParams{
+			job:      labJob,
 			action:   req.Action,
 			srcIndex: item.FromSource,
 			dstIndex: item.ToSource,
@@ -1797,7 +1824,7 @@ func publicPatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (int
 }
 
 func addVersionSuffix(source string) string {
-	counter := 1
+	counter := 2 // o que já existe é o 1; o novo vira "nome (2)"
 	dir, name := path.Split(source)
 	ext := filepath.Ext(name)
 	base := strings.TrimSuffix(name, ext)
@@ -1805,7 +1832,7 @@ func addVersionSuffix(source string) string {
 		if _, err := os.Stat(source); err != nil {
 			break
 		}
-		renamed := fmt.Sprintf("%s(%d)%s", base, counter, ext)
+		renamed := fmt.Sprintf("%s (%d)%s", base, counter, ext)
 		source = path.Join(dir, renamed)
 		counter++
 	}
@@ -1813,6 +1840,7 @@ func addVersionSuffix(source string) string {
 }
 
 type patchActionParams struct {
+	job      *fileutils.Progress
 	action   string
 	srcIndex string
 	dstIndex string
@@ -1825,6 +1853,8 @@ type patchActionParams struct {
 func patchAction(ctx context.Context, params patchActionParams) error {
 	switch params.action {
 	case "copy":
+		params.job.BeginItem(params.src)
+		defer params.job.EndItem(params.src)
 		err := files.CopyResource(params.isSrcDir, params.srcIndex, params.dstIndex, params.src, params.dst)
 		return err
 	case "rename", "move":
@@ -1852,6 +1882,8 @@ func patchAction(ctx context.Context, params patchActionParams) error {
 
 		// delete thumbnails
 		preview.DelThumbs(ctx, *fileInfo)
+		params.job.BeginItem(params.src)
+		defer params.job.EndItem(params.src)
 		err = files.MoveResource(params.isSrcDir, params.srcIndex, params.dstIndex, params.src, params.dst)
 		if err != nil {
 			return err
