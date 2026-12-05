@@ -140,7 +140,7 @@ const usbPath = (d) => routeFor("Pendrives", "/" + d.name + "/");
   <template v-else>
     <div class="app">
       <header class="top">
-        <div class="brandcell" :title="appName"><Logo :size="46" /></div>
+        <router-link class="brandcell" to="/" title="Início" aria-label="Início"><Logo :size="46" /></router-link>
         <div class="navbar">
           <button class="ib" :aria-label="menuLabel" :title="menuLabel" @click="toggleMenu"><Icon name="menu" /></button>
           <span class="crumbtop">{{ page.title }}</span>
