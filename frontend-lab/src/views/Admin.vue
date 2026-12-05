@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, computed, onMounted, watch, nextTick } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
@@ -73,7 +74,7 @@ async function saveUser() {
 }
 async function delUser(u) {
   if (u.username === app.user.username) return toast("Você não pode apagar o próprio usuário.", "err");
-  if (!(await askConfirm({ title: "Apagar usuário", message: `O usuário "${u.username}" será removido.`, confirm: "Apagar", danger: true }))) return;
+  if (!(await askConfirm({ title: "Apagar usuário", message: tr('O usuário "{name}" será removido.', { name: u.username }), confirm: "Apagar", danger: true }))) return;
   const headers = await passwordHeaders();
   if (!headers) return;
   try { await authApi.deleteUser(u.username, headers); toast("Usuário apagado."); await loadUsers(); } catch (e) { toastError(e); }
@@ -233,154 +234,154 @@ watch(tab, (t) => { if (t === "usuarios") void loadUsers(); if (t === "padroes")
 <template>
   <div class="page">
     <div class="wrap wide">
-      <div class="phead"><div class="ph-t hue h-violet"><span class="ph-ico"><Icon name="gear" /></span><h1>Administração</h1></div><div class="crumbs"><span>{{ cfg.version }}</span></div></div>
-      <div class="tabs" role="tablist"><button v-for="[id, l] in tabs" :key="id" role="tab" :aria-selected="tab === id" @click="router.push('/admin/' + id)">{{ l }}</button></div>
+      <div class="phead"><div class="ph-t hue h-violet"><span class="ph-ico"><Icon name="gear" /></span><h1>{{ tr('Administração') }}</h1></div><div class="crumbs"><span>{{ cfg.version }}</span></div></div>
+      <div class="tabs" role="tablist"><button v-for="[id, l] in tabs" :key="id" role="tab" :aria-selected="tab === id" @click="router.push('/admin/' + id)">{{ tr(l) }}</button></div>
 
       <section v-if="tab === 'usuarios'" class="card">
-        <div class="cardhead"><h2>Usuários</h2><button class="btn" @click="newUser" title="Novo usuário" aria-label="Novo usuário"><Icon name="plus" /><span class="lbl">Novo usuário</span></button></div>
-        <div v-if="users === null" class="vazio">Carregando…</div>
+        <div class="cardhead"><h2>{{ tr('Usuários') }}</h2><button class="btn" @click="newUser" :title="tr('Novo usuário')" :aria-label="tr('Novo usuário')"><Icon name="plus" /><span class="lbl">{{ tr('Novo usuário') }}</span></button></div>
+        <div v-if="users === null" class="vazio">{{ tr('Carregando…') }}</div>
         <div v-else class="tbl">
           <div v-for="u in users" :key="u.username" class="trow">
             <span class="ico sm"><Icon name="person" /></span>
             <div class="main"><b>{{ u.username }}</b><small>{{ u.permissions?.admin ? "Administrador" : "Usuário" }} · {{ (u.scopes || []).map((s) => s.name).join(", ") || "sem pastas" }}</small></div>
-            <button class="ib" title="Editar" aria-label="Editar" @click="editUser(u)"><Icon name="edit" /></button>
-            <button class="ib" title="Apagar" aria-label="Apagar" @click="delUser(u)"><Icon name="trash" /></button>
+            <button class="ib" :title="tr('Editar')" :aria-label="tr('Editar')" @click="editUser(u)"><Icon name="edit" /></button>
+            <button class="ib" :title="tr('Apagar')" :aria-label="tr('Apagar')" @click="delUser(u)"><Icon name="trash" /></button>
           </div>
         </div>
 
         <form v-if="editing" class="form userform" @submit.prevent="saveUser">
           <h2>{{ isNew ? "Novo usuário" : "Editar " + editing.username }}</h2>
-          <label v-if="isNew">Usuário<input v-model="editing.username" autocomplete="off" /></label>
+          <label v-if="isNew">{{ tr('Usuário') }}<input v-model="editing.username" autocomplete="off" /></label>
           <label>{{ isNew ? "Senha" : "Nova senha (deixe vazio para manter)" }}<input v-model="editing.password" type="password" autocomplete="new-password" /></label>
-          <div class="opt"><div class="l"><b>Administrador</b><span>Acesso a tudo, inclusive usuários.</span></div><button type="button" class="sw" role="switch" :aria-checked="editing.admin" @click="editing.admin = !editing.admin"></button></div>
-          <div class="opt"><div class="l"><b>Pode compartilhar links</b></div><button type="button" class="sw" role="switch" :aria-checked="editing.share" @click="editing.share = !editing.share"></button></div>
-          <div class="opt"><div class="l"><b>Pode usar chaves de API</b></div><button type="button" class="sw" role="switch" :aria-checked="editing.api" @click="editing.api = !editing.api"></button></div>
-          <div class="sec">Pastas liberadas</div>
+          <div class="opt"><div class="l"><b>{{ tr('Administrador') }}</b><span>{{ tr('Acesso a tudo, inclusive usuários.') }}</span></div><button type="button" class="sw" role="switch" :aria-checked="editing.admin" @click="editing.admin = !editing.admin"></button></div>
+          <div class="opt"><div class="l"><b>{{ tr('Pode compartilhar links') }}</b></div><button type="button" class="sw" role="switch" :aria-checked="editing.share" @click="editing.share = !editing.share"></button></div>
+          <div class="opt"><div class="l"><b>{{ tr('Pode usar chaves de API') }}</b></div><button type="button" class="sw" role="switch" :aria-checked="editing.api" @click="editing.api = !editing.api"></button></div>
+          <div class="sec">{{ tr('Pastas liberadas') }}</div>
           <div v-for="s in editing.scopes" :key="s.name" class="scoperow">
             <label class="chkl"><input v-model="s.on" type="checkbox" /> {{ s.name }}</label>
-            <input v-model="s.scope" class="scopein" :disabled="!s.on" aria-label="Subpasta" placeholder="/" />
-            <label class="chkl"><input v-model="s.edit" type="checkbox" :disabled="!s.on" /> Pode alterar</label>
+            <input v-model="s.scope" class="scopein" :disabled="!s.on" :aria-label="tr('Subpasta')" placeholder="/" />
+            <label class="chkl"><input v-model="s.edit" type="checkbox" :disabled="!s.on" /> {{ tr('Pode alterar') }}</label>
           </div>
-          <div class="dlg-b"><button type="button" class="btn" @click="editing = null">Cancelar</button><button class="btn pri">Salvar</button></div>
+          <div class="dlg-b"><button type="button" class="btn" @click="editing = null">{{ tr('Cancelar') }}</button><button class="btn pri">{{ tr('Salvar') }}</button></div>
         </form>
       </section>
 
       <section v-else-if="tab === 'padroes'" class="card">
-        <h2>Padrões para usuários novos</h2>
-        <p class="meta">Valem para os usuários criados a partir de agora. Quem já existe não muda.</p>
-        <div v-if="!defs" class="vazio">Carregando…</div>
+        <h2>{{ tr('Padrões para usuários novos') }}</h2>
+        <p class="meta">{{ tr('Valem para os usuários criados a partir de agora. Quem já existe não muda.') }}</p>
+        <div v-if="!defs" class="vazio">{{ tr('Carregando…') }}</div>
         <div v-else class="form">
-          <div v-for="o in defOpts" :key="o.path" class="opt"><div class="l"><b>{{ o.label }}</b><span v-if="defLocked.includes(o.path)">Definido no config.yaml do servidor.</span><span v-else-if="o.hint">{{ o.hint }}</span></div><button type="button" class="sw" role="switch" :aria-label="o.label" :aria-checked="defGet(o.path)" :disabled="defLocked.includes(o.path)" @click="defToggle(o)"></button></div>
+          <div v-for="o in defOpts" :key="o.path" class="opt"><div class="l"><b>{{ tr(o.label) }}</b><span v-if="defLocked.includes(o.path)">{{ tr('Definido no config.yaml do servidor.') }}</span><span v-else-if="o.hint">{{ tr(o.hint) }}</span></div><button type="button" class="sw" role="switch" :aria-label="tr(o.label)" :aria-checked="defGet(o.path)" :disabled="defLocked.includes(o.path)" @click="defToggle(o)"></button></div>
         </div>
       </section>
 
       <section v-else-if="tab === 'acessos'" class="card">
-        <h2>Regras de acesso por pasta</h2>
-        <p class="meta">Bloqueie ou libere uma pasta para um usuário ou grupo, além do que já vale pelas pastas liberadas de cada usuário.</p>
+        <h2>{{ tr('Regras de acesso por pasta') }}</h2>
+        <p class="meta">{{ tr('Bloqueie ou libere uma pasta para um usuário ou grupo, além do que já vale pelas pastas liberadas de cada usuário.') }}</p>
         <div class="fillrow">
-          <label class="fld">Fonte<select v-model="acSource" class="scopein" @change="loadRule"><option v-for="n in sourceNames" :key="n" :value="n">{{ n }}</option></select></label>
-          <label class="fld grow">Pasta<input v-model="acPath" placeholder="/" @keydown.enter.prevent="loadRule" /></label>
-          <button class="btn" type="button" @click="loadRule" title="Ver" aria-label="Ver"><Icon name="refresh" /><span class="lbl">Ver</span></button>
+          <label class="fld">{{ tr('Fonte') }}<select v-model="acSource" class="scopein" @change="loadRule"><option v-for="n in sourceNames" :key="n" :value="n">{{ n }}</option></select></label>
+          <label class="fld grow">{{ tr('Pasta') }}<input v-model="acPath" placeholder="/" @keydown.enter.prevent="loadRule" /></label>
+          <button class="btn" type="button" @click="loadRule" :title="tr('Ver')" :aria-label="tr('Ver')"><Icon name="refresh" /><span class="lbl">{{ tr('Ver') }}</span></button>
         </div>
-        <div v-if="acRule && !acRule.pathExists && acPath !== '/'" class="meta" style="margin: 8px 0">Essa pasta não existe na fonte (a regra pode ser criada mesmo assim).</div>
-        <div v-if="acRule && acRule.denyAll" class="meta" style="margin: 8px 0">Todos negados nesta pasta.</div>
+        <div v-if="acRule && !acRule.pathExists && acPath !== '/'" class="meta" style="margin: 8px 0">{{ tr('Essa pasta não existe na fonte (a regra pode ser criada mesmo assim).') }}</div>
+        <div v-if="acRule && acRule.denyAll" class="meta" style="margin: 8px 0">{{ tr('Todos negados nesta pasta.') }}</div>
         <div class="tbl" style="margin-top: 10px">
           <div v-for="r in rules" :key="r.kind + r.cat + r.value" class="trow">
             <span class="chip" :class="{ off: !r.allow }" style="margin: 0">{{ r.kind }}</span>
             <div class="main"><b>{{ r.value }}</b><small>{{ r.catLabel }}</small></div>
-            <button class="ib" title="Remover regra" aria-label="Remover regra" @click="delRule(r.allow, r.cat, r.value)"><Icon name="trash" /></button>
+            <button class="ib" :title="tr('Remover regra')" :aria-label="tr('Remover regra')" @click="delRule(r.allow, r.cat, r.value)"><Icon name="trash" /></button>
           </div>
-          <div v-if="!rules.length" class="vazio" style="border: 0">Sem regras nesta pasta.</div>
+          <div v-if="!rules.length" class="vazio" style="border: 0">{{ tr('Sem regras nesta pasta.') }}</div>
         </div>
         <form class="userform wide" @submit.prevent="addRule">
-          <h2>Nova regra</h2>
+          <h2>{{ tr('Nova regra') }}</h2>
           <div class="fillrow">
-            <select v-model="acForm.allow" class="scopein" aria-label="Ação"><option :value="false">Negar</option><option :value="true">Permitir</option></select>
-            <select v-model="acForm.ruleCategory" class="scopein" aria-label="Tipo"><option value="user">usuário</option><option value="group">grupo</option></select>
-            <input v-model="acForm.value" class="fld grow ctl" placeholder="nome do usuário ou grupo" aria-label="Nome do usuário ou grupo" />
-            <button class="btn pri" :disabled="!acForm.value.trim()">Adicionar</button>
+            <select v-model="acForm.allow" class="scopein" :aria-label="tr('Ação')"><option :value="false">{{ tr('Negar') }}</option><option :value="true">{{ tr('Permitir') }}</option></select>
+            <select v-model="acForm.ruleCategory" class="scopein" :aria-label="tr('Tipo')"><option value="user">{{ tr('usuário') }}</option><option value="group">{{ tr('grupo') }}</option></select>
+            <input v-model="acForm.value" class="fld grow ctl" :placeholder="tr('nome do usuário ou grupo')" :aria-label="tr('Nome do usuário ou grupo')" />
+            <button class="btn pri" :disabled="!acForm.value.trim()">{{ tr('Adicionar') }}</button>
           </div>
         </form>
       </section>
 
       <section v-else-if="tab === 'sistema'" class="card">
-        <h2>Pastas e discos</h2>
+        <h2>{{ tr('Pastas e discos') }}</h2>
         <div class="tbl">
           <div v-for="s in sources" :key="s.name" class="trow">
-            <div class="main"><b>{{ s.name }}</b><small>{{ s.status }} · {{ s.numFiles }} arquivos · {{ s.numDirs }} pastas · {{ bytes(s.used) }} de {{ bytes(s.total) }} ({{ pct(s.used, s.total) }}%)</small></div>
+            <div class="main"><b>{{ s.name }}</b><small>{{ s.status }} · {{ s.numFiles }} {{ tr('arquivos ·') }} {{ s.numDirs }} {{ tr('pastas ·') }} {{ bytes(s.used) }} {{ tr('de') }} {{ bytes(s.total) }} ({{ pct(s.used, s.total) }}%)</small></div>
           </div>
         </div>
-        <h2 style="margin-top: 24px">Versão</h2>
+        <h2 style="margin-top: 24px">{{ tr('Versão') }}</h2>
         <p class="meta">filebrowser-lab {{ cfg.version }} · commit {{ cfg.commitSHA }} · base Filebrowser Quantum</p>
-        <p class="meta">Métodos de entrada: senha {{ cfg.passwordAvailable ? "ligado" : "desligado" }}, SSO {{ cfg.oidcAvailable ? "ligado" : "desligado" }}, proxy {{ cfg.proxyAvailable ? "ligado" : "desligado" }}, LDAP {{ cfg.ldapAvailable ? "ligado" : "desligado" }}.</p>
-        <p class="meta">A configuração das pastas e dos métodos de entrada fica no arquivo <code>config.yaml</code> do servidor.</p>
-        <h2 style="margin-top: 24px">Diagnóstico</h2>
-        <p class="meta">Copia versão, navegador e estado das pastas, sem senhas nem nomes de arquivos.</p>
-        <button class="btn" type="button" @click="copyDiag"><Icon name="link" /><span>Copiar diagnóstico</span></button>
+        <p class="meta">{{ tr('Métodos de entrada: senha') }} {{ cfg.passwordAvailable ? "ligado" : "desligado" }}, SSO {{ cfg.oidcAvailable ? "ligado" : "desligado" }}, proxy {{ cfg.proxyAvailable ? "ligado" : "desligado" }}, LDAP {{ cfg.ldapAvailable ? "ligado" : "desligado" }}.</p>
+        <p class="meta">{{ tr('A configuração das pastas e dos métodos de entrada fica no arquivo') }} <code>config.yaml</code> {{ tr('do servidor.') }}</p>
+        <h2 style="margin-top: 24px">{{ tr('Diagnóstico') }}</h2>
+        <p class="meta">{{ tr('Copia versão, navegador e estado das pastas, sem senhas nem nomes de arquivos.') }}</p>
+        <button class="btn" type="button" @click="copyDiag"><Icon name="link" /><span>{{ tr('Copiar diagnóstico') }}</span></button>
       </section>
 
       <section v-else-if="tab === 'servicos'" class="card">
-        <div class="cardhead"><h2>Nuvens</h2><button class="ib" aria-label="Atualizar" title="Atualizar" @click="loadCloud"><Icon name="refresh" /></button></div>
-        <p class="meta">Cada nuvem aparece como uma pasta em <code>Nuvens</code> no menu lateral. Entre uma por vez; o token fica guardado só no servidor.</p>
-        <div v-if="cloud === null" class="vazio">Carregando…</div>
-        <div v-else-if="!cloud.items.length" class="vazio">As nuvens não estão ligadas neste servidor.</div>
+        <div class="cardhead"><h2>{{ tr('Nuvens') }}</h2><button class="ib" :aria-label="tr('Atualizar')" :title="tr('Atualizar')" @click="loadCloud"><Icon name="refresh" /></button></div>
+        <p class="meta">{{ tr('Cada nuvem aparece como uma pasta em') }} <code>{{ tr('Nuvens') }}</code> {{ tr('no menu lateral. Entre uma por vez; o token fica guardado só no servidor.') }}</p>
+        <div v-if="cloud === null" class="vazio">{{ tr('Carregando…') }}</div>
+        <div v-else-if="!cloud.items.length" class="vazio">{{ tr('As nuvens não estão ligadas neste servidor.') }}</div>
         <div v-else class="tbl">
           <div v-for="it in cloud.items" :key="it.id" class="trow cl-row">
             <span :class="['ico', 'brand', 'br-' + brandById(it.id).key]"><Icon :name="brandById(it.id).icon" /></span>
             <div class="main"><b>{{ it.name }}</b><small>{{ it.connected ? (it.account || "conta conectada") + (it.readOnly ? " · somente leitura" : " · leitura e escrita") + (it.id === "drive" ? " · " + (it.pastas?.length ? it.pastas.length + " computador(es)" : "sem computadores") : "") : it.hasApp ? "Pronto para entrar" : "Aplicativo ainda não cadastrado" }}</small></div>
             <span :class="['chip', 'cl-chip', { off: !it.connected }]">{{ it.connected ? "Conectada" : it.hasApp ? "Desconectada" : "Sem app" }}</span>
-            <button v-if="it.connected && it.id === 'drive'" class="ib" aria-label="Procurar computadores" title="Procurar computadores (pasta Computadores do Google Drive)" @click="findPCs(it)"><Icon name="search" /></button>
-            <button v-if="it.connected" class="ib" :aria-label="it.readOnly ? 'Liberar escrita' : 'Voltar a só leitura'" :title="it.readOnly ? 'Só leitura (toque para liberar escrita)' : 'Escrita liberada (toque para voltar a só leitura)'" @click="toggleRO(it)"><Icon :name="it.readOnly ? 'lock' : 'edit'" /></button>
-            <button v-if="it.kind === 'oauth'" class="ib" aria-label="Cadastrar aplicativo" title="Aplicativo do provedor (ID e segredo)" @click="openApp(it)"><Icon name="key" /></button>
-            <button v-if="it.connected" class="btn danger sm" :aria-label="'Desconectar ' + it.name" title="Desconectar" @click="dropCloud(it)"><Icon name="signout" /><span class="lbl">Desconectar</span></button>
-            <button v-else :class="['btn', 'sm', { pri: it.hasApp }]" :aria-label="'Entrar no ' + it.name" title="Entrar" @click="connectCloud(it)"><Icon name="signin" /><span class="lbl">Entrar</span></button>
+            <button v-if="it.connected && it.id === 'drive'" class="ib" :aria-label="tr('Procurar computadores')" :title="tr('Procurar computadores (pasta Computadores do Google Drive)')" @click="findPCs(it)"><Icon name="search" /></button>
+            <button v-if="it.connected" class="ib" :aria-label="it.readOnly ? tr('Liberar escrita') : tr('Voltar a só leitura')" :title="it.readOnly ? tr('Só leitura (toque para liberar escrita)') : tr('Escrita liberada (toque para voltar a só leitura)')" @click="toggleRO(it)"><Icon :name="it.readOnly ? 'lock' : 'edit'" /></button>
+            <button v-if="it.kind === 'oauth'" class="ib" :aria-label="tr('Cadastrar aplicativo')" :title="tr('Aplicativo do provedor (ID e segredo)')" @click="openApp(it)"><Icon name="key" /></button>
+            <button v-if="it.connected" class="btn danger sm" :aria-label="'Desconectar ' + it.name" :title="tr('Desconectar')" @click="dropCloud(it)"><Icon name="signout" /><span class="lbl">{{ tr('Desconectar') }}</span></button>
+            <button v-else :class="['btn', 'sm', { pri: it.hasApp }]" :aria-label="'Entrar no ' + it.name" :title="tr('Entrar')" @click="connectCloud(it)"><Icon name="signin" /><span class="lbl">{{ tr('Entrar') }}</span></button>
           </div>
         </div>
         <form v-if="cloudPaste" ref="cloudForm" class="form cl-form" @submit.prevent="sendPaste">
-          <div class="cl-fhead"><span :class="['ico', 'sm', 'brand', 'br-' + brandById(cloudPaste.id).key]"><Icon :name="brandById(cloudPaste.id).icon" /></span><h2>Terminar o login no {{ cloudPaste.name }}</h2></div>
+          <div class="cl-fhead"><span :class="['ico', 'sm', 'brand', 'br-' + brandById(cloudPaste.id).key]"><Icon :name="brandById(cloudPaste.id).icon" /></span><h2>{{ tr('Terminar o login no') }} {{ cloudPaste.name }}</h2></div>
           <div class="cl-guide">
             <ol>
-              <li><span>Toque em <b>Abrir o login</b>, escolha a conta e toque em <b>Continuar</b> até o fim.</span><span class="cl-acts"><a class="btn pri sm" :href="cloudPaste.url" target="_blank" rel="noopener" aria-label="Abrir o login" title="Abrir o login"><Icon name="open" /><span class="lbl">Abrir o login</span></a></span></li>
-              <li><span>No final aparece <b>“Não foi possível acessar esse site”</b> (endereço começando com <code>http://localhost</code>). É normal: <b>copie o endereço inteiro</b> da barra do navegador e cole abaixo.</span></li>
+              <li><span>{{ tr('Toque em') }} <b>{{ tr('Abrir o login') }}</b>{{ tr(', escolha a conta e toque em') }} <b>{{ tr('Continuar') }}</b> {{ tr('até o fim.') }}</span><span class="cl-acts"><a class="btn pri sm" :href="cloudPaste.url" target="_blank" rel="noopener" :aria-label="tr('Abrir o login')" :title="tr('Abrir o login')"><Icon name="open" /><span class="lbl">{{ tr('Abrir o login') }}</span></a></span></li>
+              <li><span>{{ tr('No final aparece') }} <b>{{ tr('“Não foi possível acessar esse site”') }}</b> {{ tr('(endereço começando com') }} <code>http://localhost</code>{{ tr('). É normal:') }} <b>{{ tr('copie o endereço inteiro') }}</b> {{ tr('da barra do navegador e cole abaixo.') }}</span></li>
             </ol>
           </div>
-          <label>Endereço copiado<input v-model="cloudPaste.text" autocomplete="off" placeholder="http://localhost/api/lab/cloud/callback?state=…&code=…" /></label>
-          <div class="dlg-b"><button type="button" class="btn" @click="cloudPaste = null"><Icon name="back" /><span>Cancelar</span></button><button class="btn pri" :disabled="!cloudPaste.text"><Icon name="check" /><span>Conectar</span></button></div>
+          <label>{{ tr('Endereço copiado') }}<input v-model="cloudPaste.text" autocomplete="off" placeholder="http://localhost/api/lab/cloud/callback?state=…&code=…" /></label>
+          <div class="dlg-b"><button type="button" class="btn" @click="cloudPaste = null"><Icon name="back" /><span>{{ tr('Cancelar') }}</span></button><button class="btn pri" :disabled="!cloudPaste.text"><Icon name="check" /><span>{{ tr('Conectar') }}</span></button></div>
         </form>
         <form v-else-if="cloudApp" ref="cloudForm" class="form cl-form" @submit.prevent="saveCloudApp">
           <div class="cl-fhead"><span :class="['ico', 'sm', 'brand', 'br-' + brandById(cloudApp.id).key]"><Icon :name="brandById(cloudApp.id).icon" /></span><h2>{{ cloudApp.senha ? "Entrar no " + cloudApp.name : "Aplicativo do " + cloudApp.name }}</h2></div>
           <template v-if="cloudApp.senha">
             <label>Email<input v-model="cloudApp.user" autocomplete="off" /></label>
-            <label>Senha<input v-model="cloudApp.pass" type="password" autocomplete="new-password" /></label>
+            <label>{{ tr('Senha') }}<input v-model="cloudApp.pass" type="password" autocomplete="new-password" /></label>
           </template>
           <template v-else>
             <div v-if="guide" class="cl-guide">
-              <b class="cl-gt"><Icon name="info" />Como cadastrar (uma vez só, uns 5 minutos)</b>
+              <b class="cl-gt"><Icon name="info" />{{ tr('Como cadastrar (uma vez só, uns 5 minutos)') }}</b>
               <ol>
                 <li v-for="(st, i) in guide.steps" :key="i">
                   <span v-html="mdBold(st.t)"></span>
                   <span class="cl-acts">
-                    <a v-if="st.link" class="btn sm" :href="st.link" target="_blank" rel="noopener" aria-label="Abrir página" title="Abrir página"><Icon name="open" /><span class="lbl">Abrir página</span></a>
+                    <a v-if="st.link" class="btn sm" :href="st.link" target="_blank" rel="noopener" :aria-label="tr('Abrir página')" :title="tr('Abrir página')"><Icon name="open" /><span class="lbl">{{ tr('Abrir página') }}</span></a>
                     <button v-for="c in st.copy || []" :key="c[0]" type="button" class="btn sm" :title="c[0]" :aria-label="c[0]" @click="copyText(c[1])"><Icon name="copy" /><span class="lbl">{{ c[0] }}</span></button>
                   </span>
                 </li>
               </ol>
-              <p class="meta">Endereço de retorno: <code>{{ cbOf(cloudApp.id) }}</code></p>
+              <p class="meta">{{ tr('Endereço de retorno:') }} <code>{{ cbOf(cloudApp.id) }}</code></p>
             </div>
             <label>{{ guide?.idLabel || "ID do aplicativo" }}<input v-model="cloudApp.clientId" autocomplete="off" /></label>
             <label>{{ guide?.secretLabel || "Segredo" }}<input v-model="cloudApp.clientSecret" type="password" autocomplete="new-password" /></label>
           </template>
-          <div class="dlg-b"><button type="button" class="btn" @click="cloudApp = null"><Icon name="back" /><span>Cancelar</span></button><button class="btn pri"><Icon name="check" /><span>Salvar</span></button></div>
+          <div class="dlg-b"><button type="button" class="btn" @click="cloudApp = null"><Icon name="back" /><span>{{ tr('Cancelar') }}</span></button><button class="btn pri"><Icon name="check" /><span>{{ tr('Salvar') }}</span></button></div>
         </form>
       </section>
 
       <section v-else class="card">
-        <div class="cardhead"><h2>Atividade recente</h2><button class="ib" aria-label="Atualizar" title="Atualizar" @click="loadAct"><Icon name="refresh" /></button></div>
-        <div v-if="act === null" class="vazio">Carregando…</div>
-        <div v-else-if="!act.length" class="vazio">Sem atividade registrada.</div>
+        <div class="cardhead"><h2>{{ tr('Atividade recente') }}</h2><button class="ib" :aria-label="tr('Atualizar')" :title="tr('Atualizar')" @click="loadAct"><Icon name="refresh" /></button></div>
+        <div v-if="act === null" class="vazio">{{ tr('Carregando…') }}</div>
+        <div v-else-if="!act.length" class="vazio">{{ tr('Sem atividade registrada.') }}</div>
         <div v-else class="tbl">
           <div v-for="a in act" :key="a.id" class="trow">
-            <div class="main"><b>{{ evLabel[a.eventType] || a.eventType }}</b><small>{{ a.username }} · {{ a.source }}{{ a.path }}{{ a.targetPath ? " → " + a.targetPath : "" }}</small></div>
+            <div class="main"><b>{{ tr(evLabel[a.eventType] || a.eventType) }}</b><small>{{ a.username }} · {{ a.source }}{{ a.path }}{{ a.targetPath ? " → " + a.targetPath : "" }}</small></div>
             <small class="when">{{ when(a.createdAt) }}</small>
           </div>
         </div>

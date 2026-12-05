@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 // Prévia de planilhas (xlsx, xls, ods, tsv) no navegador: mostra as abas e até 2000 linhas por aba.
 import { ref, watch, onMounted } from "vue";
 const props = defineProps({ url: String });
@@ -28,8 +29,8 @@ watch(() => props.url, load);
 
 <template>
   <div class="sheet-wrap">
-    <div v-if="state === 'loading'" class="vw-msg">Abrindo planilha…</div>
-    <div v-else-if="state === 'err'" class="vw-msg">Não foi possível mostrar esta planilha. Baixe para abrir no computador.</div>
+    <div v-if="state === 'loading'" class="vw-msg">{{ tr('Abrindo planilha…') }}</div>
+    <div v-else-if="state === 'err'" class="vw-msg">{{ tr('Não foi possível mostrar esta planilha. Baixe para abrir no computador.') }}</div>
     <template v-else>
       <div v-if="sheets.length > 1" class="sheet-tabs" role="tablist">
         <button v-for="(s, i) in sheets" :key="s.name" role="tab" :aria-selected="cur === i" :class="{ on: cur === i }" @click="cur = i">{{ s.name }}</button>
@@ -39,7 +40,7 @@ watch(() => props.url, load);
           <tbody><tr v-for="(r, ri) in sheets[cur].rows" :key="ri"><th>{{ ri + 1 }}</th><td v-for="(c, ci) in r" :key="ci">{{ c }}</td></tr></tbody>
         </table>
       </div>
-      <div v-if="cut" class="sheet-note">Mostrando só as primeiras {{ LIM }} linhas. Baixe o arquivo para ver tudo.</div>
+      <div v-if="cut" class="sheet-note">{{ tr('Mostrando só as primeiras') }} {{ LIM }} {{ tr('linhas. Baixe o arquivo para ver tudo.') }}</div>
     </template>
   </div>
 </template>

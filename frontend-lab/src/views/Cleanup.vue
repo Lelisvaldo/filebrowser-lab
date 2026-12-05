@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
@@ -102,7 +103,7 @@ function tap(i) { if (i.dir) open(i); else toggle(i); }
 async function apagar() {
   const l = selItems.value;
   if (!l.length) return;
-  const msg = l.length === 1 ? `"${l[0].name}" será apagado.` : `${l.length} itens serão apagados.`;
+  const msg = l.length === 1 ? tr('"{name}" será apagado.', { name: l[0].name }) : tr("{n} itens serão apagados.", { n: l.length });
   const nt = deleteNotice(source.value, l[0].path);
   const ok = await askConfirm({ title: nt.permanent ? "Apagar" : "Mover para a lixeira", message: msg + " " + nt.text + ` (${bytes(selSize.value)})`, confirm: "Apagar", danger: nt.permanent });
   if (!ok) return;
@@ -125,7 +126,7 @@ const blocks = computed(() => {
   all.forEach((i, n) => { (n < 28 && i.size / tot >= 0.008 ? main : rest).push(i); });
   const nodes = main.map((i) => ({ it: i, v: i.size }));
   const rsize = rest.reduce((s, i) => s + i.size, 0);
-  if (rsize > 0) nodes.push({ it: { name: `outros (${rest.length})`, size: rsize, path: "", rest: true }, v: rsize });
+  if (rsize > 0) nodes.push({ it: { name: tr("outros ({n})", { n: rest.length }), size: rsize, path: "", rest: true }, v: rsize });
   const area = nodes.map((n) => ({ ...n, a: (n.v / tot) * W * H }));
   const out = [];
   let x = 0, y = 0, w = W, h = H, row = [];
@@ -179,18 +180,18 @@ const tiny = (b) => b.w * b.h > 25;
       <div class="phead" :class="{ lhead: !source, 'hue h-yellow': !source }">
         <span v-if="!source" class="ph-ico"><Icon name="broom" /></span>
         <div>
-          <h1>Limpeza</h1>
+          <h1>{{ tr('Limpeza') }}</h1>
           <div v-if="source" class="crumbs">
-            <router-link to="/limpeza">Limpeza</router-link><span>/</span>
+            <router-link to="/limpeza">{{ tr('Limpeza') }}</router-link><span>/</span>
             <router-link :to="'/limpeza/' + encodeURIComponent(source) + '/'">{{ source }}</router-link>
             <template v-for="c in crumbList" :key="c.path"><span>/</span><router-link :to="base(c.path)">{{ c.name }}</router-link></template>
           </div>
-          <p v-else class="sub">Veja o que mais ocupa espaço e apague o que não precisa mais.</p>
+          <p v-else class="sub">{{ tr('Veja o que mais ocupa espaço e apague o que não precisa mais.') }}</p>
         </div>
       </div>
 
       <div v-if="!source" class="lsum">
-        <div class="lsum-t"><b>{{ bytes(startTotal) }}</b> usados em {{ roots.length }} locais</div>
+        <div class="lsum-t"><b>{{ bytes(startTotal) }}</b> {{ tr('usados em') }} {{ roots.length }} {{ tr('locais') }}</div>
         <div class="lstack"><i v-for="n in roots" :key="n" :style="{ flex: Math.max(1, (app.sources[n] && app.sources[n].used) || 0), background: hueVar(n) }"></i></div>
         <div class="llegend"><span v-for="n in roots" :key="n" class="llg"><i :style="{ background: hueVar(n) }"></i>{{ n }} <b>{{ bytes((app.sources[n] && app.sources[n].used) || 0) }}</b></span></div>
       </div>
@@ -199,22 +200,22 @@ const tiny = (b) => b.w * b.h > 25;
         <router-link v-for="n in roots" :key="n" class="rootcard" :class="hueOf(n)" :to="'/limpeza/' + encodeURIComponent(n) + '/'">
           <div class="rc-top">
             <span class="rc-tile"><Icon :name="iconForSource(n)" /></span>
-            <div class="rc-name"><b>{{ n }}</b><small v-if="app.sources[n] && app.sources[n].total">{{ bytes(app.sources[n].used) }} de {{ bytes(app.sources[n].total) }}</small></div>
+            <div class="rc-name"><b>{{ n }}</b><small v-if="app.sources[n] && app.sources[n].total">{{ bytes(app.sources[n].used) }} {{ tr('de') }} {{ bytes(app.sources[n].total) }}</small></div>
             <span v-if="app.sources[n] && app.sources[n].total" class="rc-ring" :style="{ '--p': startPct(n) }"><span>{{ startPct(n) }}%</span></span>
             <span class="rc-gob"><Icon name="right" /></span>
           </div>
-          <div v-if="!(n in tops)" class="rc-map rc-wait">Calculando…</div>
-          <div v-else-if="!tops[n].length" class="rc-map rc-wait">Nada por aqui</div>
+          <div v-if="!(n in tops)" class="rc-map rc-wait">{{ tr('Calculando…') }}</div>
+          <div v-else-if="!tops[n].length" class="rc-map rc-wait">{{ tr('Nada por aqui') }}</div>
           <div v-else class="rc-map"><span v-for="(t, k) in tops[n]" :key="t.name" class="rc-blk" :style="{ flex: Math.max(t.size, tops[n][0].size * 0.09), background: `color-mix(in srgb, var(--h) ${Math.max(30, 74 - k * 11)}%, var(--card))` }"><b>{{ t.name }}</b><span>{{ bytes(t.size) }}</span></span></div>
         </router-link>
       </div>
 
       <div v-if="!source && quota && quota.length" class="lsum cq">
-        <div class="lsum-t"><b>Contas de nuvem</b> · espaço no serviço</div>
+        <div class="lsum-t"><b>{{ tr('Contas de nuvem') }}</b> {{ tr('· espaço no serviço') }}</div>
         <div v-for="q in quota" :key="q.id" :class="['cq-row', 'br-' + brandById(q.id).key]">
           <span :class="['ico', 'sm', 'brand', 'br-' + brandById(q.id).key]"><Icon :name="brandById(q.id).icon" /></span>
           <div class="cq-m">
-            <div class="cq-n"><b>{{ q.name }}</b><small v-if="q.err" class="cq-e">{{ q.err }}</small><small v-else-if="q.total">{{ bytes(q.used) }} de {{ bytes(q.total) }} · {{ bytes(q.total - q.used) }} livres</small><small v-else>{{ bytes(q.used) }} usados · sem limite informado</small></div>
+            <div class="cq-n"><b>{{ q.name }}</b><small v-if="q.err" class="cq-e">{{ q.err }}</small><small v-else-if="q.total">{{ bytes(q.used) }} {{ tr('de') }} {{ bytes(q.total) }} · {{ bytes(q.total - q.used) }} {{ tr('livres') }}</small><small v-else>{{ bytes(q.used) }} {{ tr('usados · sem limite informado') }}</small></div>
             <div v-if="q.total && !q.err" class="bar cq-b"><i :style="{ width: Math.max(1, qPct(q)) + '%', background: 'var(--h)' }"></i></div>
           </div>
           <span v-if="q.total && !q.err" class="cq-p">{{ qPct(q) }}%</span>
@@ -223,28 +224,28 @@ const tiny = (b) => b.w * b.h > 25;
 
       <template v-if="source">
         <div class="cusage">
-          <div class="cu-top"><b>{{ bytes(total) }}</b> nesta pasta<template v-if="info.total"> · disco {{ bytes(info.used) }} de {{ bytes(info.total) }} ({{ pct(info.used, info.total) }}%)</template></div>
+          <div class="cu-top"><b>{{ bytes(total) }}</b> {{ tr('nesta pasta') }}<template v-if="info.total"> {{ tr('· disco') }} {{ bytes(info.used) }} {{ tr('de') }} {{ bytes(info.total) }} ({{ pct(info.used, info.total) }}%)</template></div>
           <div v-if="info.total" class="bar"><i :style="{ width: Math.max(1, pct(info.used, info.total)) + '%' }"></i></div>
         </div>
 
         <div class="tbar">
-          <router-link class="ib" :to="routeFor(source, dirPath)" title="Abrir esta pasta nos arquivos" aria-label="Abrir esta pasta nos arquivos"><Icon name="folderopen" /></router-link>
-          <span class="meta">{{ mode === "map" ? "Cada bloco é do tamanho que ocupa. Toque numa pasta para entrar." : "Do maior para o menor." }}</span>
+          <router-link class="ib" :to="routeFor(source, dirPath)" :title="tr('Abrir esta pasta nos arquivos')" :aria-label="tr('Abrir esta pasta nos arquivos')"><Icon name="folderopen" /></router-link>
+          <span class="meta">{{ mode === "map" ? tr("Cada bloco é do tamanho que ocupa. Toque numa pasta para entrar.") : tr("Do maior para o menor.") }}</span>
           <span class="sp"></span>
-          <div class="seg" role="group" aria-label="Modo">
-            <button :aria-pressed="mode === 'map'" title="Mapa" aria-label="Mapa" @click="setMode('map')"><Icon name="grid" /></button>
-            <button :aria-pressed="mode === 'list'" title="Lista" aria-label="Lista" @click="setMode('list')"><Icon name="list" /></button>
+          <div class="seg" role="group" :aria-label="tr('Modo')">
+            <button :aria-pressed="mode === 'map'" :title="tr('Mapa')" :aria-label="tr('Mapa')" @click="setMode('map')"><Icon name="grid" /></button>
+            <button :aria-pressed="mode === 'list'" :title="tr('Lista')" :aria-label="tr('Lista')" @click="setMode('list')"><Icon name="list" /></button>
           </div>
         </div>
 
-        <div v-if="items === null" class="vazio">Calculando…</div>
-        <div v-else-if="!items.length" class="vazio vi"><Icon name="folder" /><span>Esta pasta está vazia.</span></div>
+        <div v-if="items === null" class="vazio">{{ tr('Calculando…') }}</div>
+        <div v-else-if="!items.length" class="vazio vi"><Icon name="folder" /><span>{{ tr('Esta pasta está vazia.') }}</span></div>
 
         <div v-else-if="mode === 'map'" ref="tmapEl" class="tmap">
           <div v-for="b in blocks" :key="b.it.path || 'rest'" class="tm" :class="[{ sel: sel.has(b.it.path), rest: b.it.rest }, lay(b).k === 'v' ? (lay(b).ic ? 'v' : 'v noic') : '']" :style="blockStyle(b)"
             :title="b.it.name + ' · ' + bytes(b.it.size) + ' · ' + pctTxt(b.it)"
             :tabindex="b.it.rest ? -1 : 0" @click="!b.it.rest && tap(b.it)" @keydown.enter="!b.it.rest && tap(b.it)">
-            <span v-if="lay(b).ic && !b.it.rest" class="tc" role="button" :aria-label="'Selecionar ' + b.it.name" @click.stop="toggle(b.it)"><Icon :name="sel.has(b.it.path) ? 'check' : b.it.dir ? 'folder' : iconKey(kindOf(b.it))" /></span>
+            <span v-if="lay(b).ic && !b.it.rest" class="tc" role="button" :aria-label="tr('Selecionar ') + b.it.name" @click.stop="toggle(b.it)"><Icon :name="sel.has(b.it.path) ? 'check' : b.it.dir ? 'folder' : iconKey(kindOf(b.it))" /></span>
             <template v-if="lay(b).k === 'h'">
               <span class="tn">{{ b.it.name }}</span>
               <span v-if="lay(b).size" class="ts">{{ bytes(b.it.size) }} · {{ pctTxt(b.it) }}</span>
@@ -255,7 +256,7 @@ const tiny = (b) => b.w * b.h > 25;
 
         <div v-else class="flist">
           <div v-for="i in items" :key="i.path" class="crow" :class="{ sel: sel.has(i.path) }" tabindex="0" @click="tap(i)" @keydown.enter="tap(i)">
-            <button class="chk" type="button" :aria-label="'Selecionar ' + i.name" :aria-pressed="sel.has(i.path)" @click.stop="toggle(i)"><Icon :name="sel.has(i.path) ? 'check' : i.dir ? 'folder' : iconKey(kindOf(i))" :class="sel.has(i.path) ? '' : hueClass(i.dir ? 'folder' : kindOf(i), source)" /></button>
+            <button class="chk" type="button" :aria-label="tr('Selecionar ') + i.name" :aria-pressed="sel.has(i.path)" @click.stop="toggle(i)"><Icon :name="sel.has(i.path) ? 'check' : i.dir ? 'folder' : iconKey(kindOf(i))" :class="sel.has(i.path) ? '' : hueClass(i.dir ? 'folder' : kindOf(i), source)" /></button>
             <span class="n">{{ i.name }}</span>
             <div class="bar" :class="{ cheio: share(i) > 40 }"><i :style="{ width: Math.max(2, (i.size / maxSize) * 100) + '%' }"></i></div>
             <span class="m">{{ pctTxt(i) }}</span>
@@ -264,10 +265,10 @@ const tiny = (b) => b.w * b.h > 25;
         </div>
 
         <div v-if="selItems.length" class="selbar" role="region" aria-live="polite">
-          <span><b>{{ selItems.length }}</b> {{ selItems.length === 1 ? "selecionado" : "selecionados" }} · libera <b>{{ bytes(selSize) }}</b></span>
+          <span><b>{{ selItems.length }}</b> {{ selItems.length === 1 ? "selecionado" : "selecionados" }} {{ tr('· libera') }} <b>{{ bytes(selSize) }}</b></span>
           <span class="sp"></span>
-          <button class="btn" type="button" @click="sel = new Set()">Limpar seleção</button>
-          <button v-if="canDelete" class="btn danger" type="button" @click="apagar"><Icon name="trash" /> Apagar</button>
+          <button class="btn" type="button" @click="sel = new Set()">{{ tr('Limpar seleção') }}</button>
+          <button v-if="canDelete" class="btn danger" type="button" @click="apagar"><Icon name="trash" /> {{ tr('Apagar') }}</button>
         </div>
       </template>
     </div>

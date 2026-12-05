@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 // Navegar e mexer dentro de um compactado (zip, 7z, tar, rar, iso…) como se fosse uma pasta.
 import { ref, computed, onMounted } from "vue";
 import Icon from "./Icon.vue";
@@ -72,7 +73,7 @@ async function mkdir() {
 }
 async function del() {
   const l = selected.value; if (!l.length) return;
-  if (!(await askConfirm({ title: "Apagar do compactado", message: l.length === 1 ? `"${l[0].name}" será apagado de dentro do arquivo.` : `${l.length} itens serão apagados de dentro do arquivo.`, confirm: "Apagar", danger: true }))) return;
+  if (!(await askConfirm({ title: "Apagar do compactado", message: l.length === 1 ? tr('"{name}" será apagado de dentro do arquivo.', { name: l[0].name }) : tr("{n} itens serão apagados de dentro do arquivo.", { n: l.length }), confirm: "Apagar", danger: true }))) return;
   await run(() => arc.edit({ ...base(), op: "delete", items: l.map((e) => e.path) }, pw.value), "Apagado.");
 }
 async function rename() {
@@ -103,45 +104,45 @@ function closePrev() { if (prevDirty.value && !window.confirm("Há alterações 
       <div class="arc-crumbs"><button type="button" @click="go('')"><Icon name="zip" /> {{ item.name }}</button><template v-for="(p, i) in parts" :key="i"><span>/</span><button type="button" @click="go(parts.slice(0, i + 1).join('/'))">{{ p }}</button></template></div>
       <span class="sp"></span>
       <template v-if="!selected.length">
-        <button v-if="canEdit" class="btn" type="button" :disabled="busy" @click="fileInput.click()"><Icon name="upload" /><span class="lbl">Adicionar</span></button>
-        <button v-if="canEdit" class="btn" type="button" :disabled="busy" @click="mkdir"><Icon name="foldernew" /><span class="lbl">Nova pasta</span></button>
-        <button class="btn" type="button" :disabled="busy || !canDownload" @click="extractTo(null)"><Icon name="zip" /><span class="lbl">Extrair tudo</span></button>
+        <button v-if="canEdit" class="btn" type="button" :disabled="busy" @click="fileInput.click()"><Icon name="upload" /><span class="lbl">{{ tr('Adicionar') }}</span></button>
+        <button v-if="canEdit" class="btn" type="button" :disabled="busy" @click="mkdir"><Icon name="foldernew" /><span class="lbl">{{ tr('Nova pasta') }}</span></button>
+        <button class="btn" type="button" :disabled="busy || !canDownload" @click="extractTo(null)"><Icon name="zip" /><span class="lbl">{{ tr('Extrair tudo') }}</span></button>
       </template>
       <template v-else>
         <b>{{ selected.length }}</b>
-        <button v-if="canDownload" class="btn" type="button" :disabled="busy" @click="extractTo(selected.map((e) => e.path))"><Icon name="zip" /><span class="lbl">Extrair</span></button>
-        <button v-if="canEdit && selected.length === 1" class="btn" type="button" :disabled="busy" @click="rename"><Icon name="edit" /><span class="lbl">Renomear</span></button>
-        <button v-if="canEdit" class="btn danger" type="button" :disabled="busy" @click="del"><Icon name="trash" /><span class="lbl">Apagar</span></button>
-        <button class="ib" type="button" aria-label="Limpar seleção" @click="sel = new Set()"><Icon name="dismiss" /></button>
+        <button v-if="canDownload" class="btn" type="button" :disabled="busy" @click="extractTo(selected.map((e) => e.path))"><Icon name="zip" /><span class="lbl">{{ tr('Extrair') }}</span></button>
+        <button v-if="canEdit && selected.length === 1" class="btn" type="button" :disabled="busy" @click="rename"><Icon name="edit" /><span class="lbl">{{ tr('Renomear') }}</span></button>
+        <button v-if="canEdit" class="btn danger" type="button" :disabled="busy" @click="del"><Icon name="trash" /><span class="lbl">{{ tr('Apagar') }}</span></button>
+        <button class="ib" type="button" :aria-label="tr('Limpar seleção')" @click="sel = new Set()"><Icon name="dismiss" /></button>
       </template>
       <input ref="fileInput" type="file" multiple hidden @change="onFiles" />
     </div>
-    <div v-if="!canEdit && entries" class="arc-note">Somente leitura{{ /\.(zip|7z|tar)$/i.test(item.name) ? "" : " (este formato não permite alterar por dentro)" }}.</div>
-    <div v-if="entries === null" class="vw-msg">Abrindo compactado…</div>
+    <div v-if="!canEdit && entries" class="arc-note">{{ tr('Somente leitura') }}{{ /\.(zip|7z|tar)$/i.test(item.name) ? "" : " (este formato não permite alterar por dentro)" }}.</div>
+    <div v-if="entries === null" class="vw-msg">{{ tr('Abrindo compactado…') }}</div>
     <div v-else-if="err" class="vw-msg">{{ err }}</div>
-    <div v-else-if="!entries.length" class="vw-msg">Pasta vazia.</div>
+    <div v-else-if="!entries.length" class="vw-msg">{{ tr('Pasta vazia.') }}</div>
     <div v-else class="arc-list" role="table">
       <div v-for="e in entries" :key="e.path" class="arc-row" :class="{ sel: sel.has(e.path) }" tabindex="0" @click="openEntry(e)" @keydown.enter="openEntry(e)">
-        <button class="chk" type="button" :aria-label="'Selecionar ' + e.name" @click.stop="toggle(e)"><Icon :name="sel.has(e.path) ? 'checkboxon' : e.dir ? 'folder' : iconKey(kindOf(kids(e)))" :class="sel.has(e.path) ? '' : e.dir ? 'hue h-orange' : hueClass(kindOf(kids(e)))" /></button>
+        <button class="chk" type="button" :aria-label="tr('Selecionar ') + e.name" @click.stop="toggle(e)"><Icon :name="sel.has(e.path) ? 'checkboxon' : e.dir ? 'folder' : iconKey(kindOf(kids(e)))" :class="sel.has(e.path) ? '' : e.dir ? 'hue h-orange' : hueClass(kindOf(kids(e)))" /></button>
         <span class="n">{{ e.name }}</span>
         <span class="m hide-s">{{ e.modified ? date(e.modified) : "" }}</span>
         <span class="s">{{ e.dir && !e.size ? "—" : bytes(e.size) }}</span>
-        <button v-if="!e.dir && canDownload" class="ib" type="button" aria-label="Baixar" title="Baixar" @click.stop="downloadInner(e)"><Icon name="download" /></button><span v-else></span>
+        <button v-if="!e.dir && canDownload" class="ib" type="button" :aria-label="tr('Baixar')" :title="tr('Baixar')" @click.stop="downloadInner(e)"><Icon name="download" /></button><span v-else></span>
       </div>
     </div>
 
     <div v-if="prev" class="fs-ov arc-prev" @click.self="closePrev">
       <div class="fs-box arc-pbox" role="dialog" aria-modal="true" :aria-label="prev.name">
         <div class="arc-ptop"><b>{{ prev.name }}</b><small>{{ bytes(prev.size) }}</small><span class="sp"></span>
-          <button v-if="canEdit && prev.kind && ['code','text'].includes(prev.kind) && prev.orig !== undefined && !prev.url" class="btn pri sm" :disabled="!prevDirty || busy" @click="savePrev"><Icon name="save" /><span class="lbl">Salvar</span></button>
-          <button v-if="canDownload" class="ib" type="button" aria-label="Baixar" @click="downloadInner({ path: prev.inner, name: prev.name })"><Icon name="download" /></button>
-          <button class="ib" type="button" aria-label="Fechar" @click="closePrev"><Icon name="dismiss" /></button></div>
+          <button v-if="canEdit && prev.kind && ['code','text'].includes(prev.kind) && prev.orig !== undefined && !prev.url" class="btn pri sm" :disabled="!prevDirty || busy" @click="savePrev"><Icon name="save" /><span class="lbl">{{ tr('Salvar') }}</span></button>
+          <button v-if="canDownload" class="ib" type="button" :aria-label="tr('Baixar')" @click="downloadInner({ path: prev.inner, name: prev.name })"><Icon name="download" /></button>
+          <button class="ib" type="button" :aria-label="tr('Fechar')" @click="closePrev"><Icon name="dismiss" /></button></div>
         <img v-if="prev.kind === 'image' && prev.url" :src="prev.url" :alt="prev.name" class="arc-img" />
         <video v-else-if="prev.kind === 'video' && prev.url" :src="prev.url" class="arc-img" controls autoplay playsinline></video>
         <audio v-else-if="prev.kind === 'audio' && prev.url" :src="prev.url" controls autoplay></audio>
         <iframe v-else-if="prev.kind === 'pdf' && prev.url" :src="prev.url" class="arc-pdf" :title="prev.name"></iframe>
-        <textarea v-else-if="['code','text'].includes(prev.kind) && !prev.url && prev.size <= 2 * 1024 * 1024" v-model="prev.text" class="vw-area arc-area" spellcheck="false" :readonly="!canEdit" aria-label="Conteúdo"></textarea>
-        <div v-else class="vw-msg">Sem visualização para este tipo. Use Baixar.</div>
+        <textarea v-else-if="['code','text'].includes(prev.kind) && !prev.url && prev.size <= 2 * 1024 * 1024" v-model="prev.text" class="vw-area arc-area" spellcheck="false" :readonly="!canEdit" :aria-label="tr('Conteúdo')"></textarea>
+        <div v-else class="vw-msg">{{ tr('Sem visualização para este tipo. Use Baixar.') }}</div>
       </div>
     </div>
   </div>

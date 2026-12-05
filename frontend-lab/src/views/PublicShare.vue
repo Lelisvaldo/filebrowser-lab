@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
@@ -55,29 +56,29 @@ const single = computed(() => !!data.value && data.value.type !== "directory");
     <header class="share-top"><Icon name="hdd" /><span>{{ appName }}</span></header>
     <div class="page">
       <div class="wrap">
-        <div class="phead"><h1>{{ title }}</h1><div class="crumbs"><span>Link compartilhado</span></div></div>
-        <div v-if="loading" class="vazio">Carregando…</div>
+        <div class="phead"><h1>{{ title }}</h1><div class="crumbs"><span>{{ tr('Link compartilhado') }}</span></div></div>
+        <div v-if="loading" class="vazio">{{ tr('Carregando…') }}</div>
         <form v-else-if="needPw" class="card form" @submit.prevent="load">
-          <h2>Este link tem senha</h2>
+          <h2>{{ tr('Este link tem senha') }}</h2>
           <div v-if="error" class="lg-erro" role="alert"><Icon name="warning" /><span>{{ error }}</span></div>
-          <label>Senha<input v-model="pw" type="password" autocomplete="off" autofocus /></label>
-          <button class="btn pri" :disabled="!pw">Abrir</button>
+          <label>{{ tr('Senha') }}<input v-model="pw" type="password" autocomplete="off" autofocus /></label>
+          <button class="btn pri" :disabled="!pw">{{ tr('Abrir') }}</button>
         </form>
         <div v-else-if="error" class="vazio">{{ error }}</div>
         <div v-else-if="data" class="flist">
           <div v-if="single" class="frow" tabindex="0" @click="download({ name: data.name, path: '/', type: data.type })">
             <span class="chk"><Icon :name="iconKey(kindOf(data))" :class="hueClass(kindOf(data))" /></span><span class="n">{{ data.name }}</span><span class="m hide-s">{{ date(data.modified) }}</span><span class="s">{{ bytes(data.size) }}</span>
-            <button class="ib more" :aria-label="'Baixar ' + data.name" title="Baixar" @click.stop="download({ name: data.name, path: '/', type: data.type })"><Icon name="download" /></button>
+            <button class="ib more" :aria-label="'Baixar ' + data.name" :title="tr('Baixar')" @click.stop="download({ name: data.name, path: '/', type: data.type })"><Icon name="download" /></button>
           </div>
-          <div v-if="rest" class="frow" tabindex="0" @click="router.back()"><span class="chk"><Icon name="back" /></span><span class="n">Voltar</span><span></span><span></span><span></span></div>
+          <div v-if="rest" class="frow" tabindex="0" @click="router.back()"><span class="chk"><Icon name="back" /></span><span class="n">{{ tr('Voltar') }}</span><span></span><span></span><span></span></div>
           <div v-for="it in data.items" :key="it.path" class="frow" tabindex="0" @click="it.type === 'directory' ? open(it) : download(it)">
             <span class="chk"><Icon :name="iconKey(kindOf(it))" :class="hueClass(kindOf(it))" /></span>
             <span class="n">{{ it.name }}</span>
             <span class="m hide-s">{{ date(it.modified) }}</span>
             <span class="s">{{ it.type === "directory" ? "—" : bytes(it.size) }}</span>
-            <button class="ib more" :aria-label="'Baixar ' + it.name" title="Baixar" @click.stop="download(it)"><Icon name="download" /></button>
+            <button class="ib more" :aria-label="'Baixar ' + it.name" :title="tr('Baixar')" @click.stop="download(it)"><Icon name="download" /></button>
           </div>
-          <div v-if="!single && !data.items.length" class="vazio" style="border: 0">Pasta vazia.</div>
+          <div v-if="!single && !data.items.length" class="vazio" style="border: 0">{{ tr('Pasta vazia.') }}</div>
         </div>
       </div>
     </div>

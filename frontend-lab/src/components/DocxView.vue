@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 // Prévia de documentos do Word (.docx) feita no próprio navegador.
 import { ref, watch, onMounted } from "vue";
 const props = defineProps({ url: String });
@@ -22,8 +23,8 @@ watch(() => props.url, render);
 
 <template>
   <div class="docx-wrap">
-    <div v-if="state === 'loading'" class="vw-msg">Abrindo documento…</div>
-    <div v-else-if="state === 'err'" class="vw-msg">Não foi possível mostrar este documento. Baixe para abrir no computador.</div>
+    <div v-if="state === 'loading'" class="vw-msg">{{ tr('Abrindo documento…') }}</div>
+    <div v-else-if="state === 'err'" class="vw-msg">{{ tr('Não foi possível mostrar este documento. Baixe para abrir no computador.') }}</div>
     <div ref="box" class="docx-box" :hidden="state !== 'ok'"></div>
   </div>
 </template>

@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 // Explorador do computador: depois que o usuário escolhe uma pasta-base na janela nativa do navegador (showDirectoryPicker),
 // ele navega pelas pastas e marca arquivos e pastas misturados, como no celular. Nada é lido além do que for marcado.
 import { ref, reactive, computed, onMounted } from "vue";
@@ -78,22 +79,22 @@ async function confirm() {
 
 <template>
   <div class="dlg-scrim" @click.self="emit('close')" @keydown.esc="emit('close')">
-    <div class="dlg pcp" role="dialog" aria-label="Escolher o que enviar">
+    <div class="dlg pcp" role="dialog" :aria-label="tr('Escolher o que enviar')">
       <div class="pcp-h">
-        <b>Escolher o que enviar</b>
-        <small v-if="dest">Destino: {{ dest }}</small>
+        <b>{{ tr('Escolher o que enviar') }}</b>
+        <small v-if="dest">{{ tr('Destino:') }} {{ dest }}</small>
       </div>
       <div class="pcp-bar">
-        <button type="button" class="btn" :disabled="stack.length < 2" @click="up" title="Subir uma pasta" aria-label="Subir"><Icon name="up" /></button>
+        <button type="button" class="btn" :disabled="stack.length < 2" @click="up" :title="tr('Subir uma pasta')" :aria-label="tr('Subir')"><Icon name="up" /></button>
         <div class="pcp-path">
           <template v-for="(s, i) in stack" :key="i"><span v-if="i">/</span><button type="button" @click="goto(i)">{{ s.name }}</button></template>
         </div>
-        <button type="button" class="btn" :disabled="!entries.length" @click="toggleAll"><Icon :name="allSel ? 'checkboxon' : 'checkbox'" /> Marcar tudo</button>
+        <button type="button" class="btn" :disabled="!entries.length" @click="toggleAll"><Icon :name="allSel ? 'checkboxon' : 'checkbox'" /> {{ tr('Marcar tudo') }}</button>
       </div>
       <div class="pcp-list" role="listbox" aria-multiselectable="true">
-        <div v-if="loading" class="pcp-msg">Carregando…</div>
+        <div v-if="loading" class="pcp-msg">{{ tr('Carregando…') }}</div>
         <div v-else-if="err" class="pcp-msg err">{{ err }}</div>
-        <div v-else-if="!entries.length" class="pcp-msg">Pasta vazia.</div>
+        <div v-else-if="!entries.length" class="pcp-msg">{{ tr('Pasta vazia.') }}</div>
         <template v-else>
           <div v-for="e in entries" :key="e.name" class="pcp-row" :class="{ on: isSel(e) }" role="option" :aria-selected="isSel(e)" @click="clickRow(e)">
             <button type="button" class="pcp-ck" :aria-label="'Marcar ' + e.name" @click.stop="toggle(e)"><Icon :name="isSel(e) ? 'checkboxon' : 'checkbox'" /></button>
@@ -103,10 +104,10 @@ async function confirm() {
           </div>
         </template>
       </div>
-      <p class="pcp-tip">Clique numa pasta para abrir. Use a caixinha para marcar pastas e arquivos de qualquer lugar da navegação.</p>
+      <p class="pcp-tip">{{ tr('Clique numa pasta para abrir. Use a caixinha para marcar pastas e arquivos de qualquer lugar da navegação.') }}</p>
       <div class="dlg-act pcp-act">
         <span class="pcp-sum">{{ label || "Nada marcado" }}</span>
-        <button class="btn" type="button" @click="emit('close')">Cancelar</button>
+        <button class="btn" type="button" @click="emit('close')">{{ tr('Cancelar') }}</button>
         <button class="btn pri" type="button" :disabled="!counts.n || busy" @click="confirm">{{ busy ? "Lendo…" : sendNow ? "Enviar" : "Adicionar" }}</button>
       </div>
     </div>

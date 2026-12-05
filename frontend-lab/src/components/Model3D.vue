@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 // Visualizador 3D (STL, OBJ, GLB/GLTF, PLY): arrastar gira, rolar dá zoom.
 import { ref, watch, onMounted, onBeforeUnmount } from "vue";
 const props = defineProps({ url: String, name: String });
@@ -57,7 +58,7 @@ onBeforeUnmount(() => { cancelAnimationFrame(raf); if (ro) ro.disconnect(); if (
 <template>
   <div class="m3d">
     <div ref="host" class="m3d-host"></div>
-    <div v-if="state === 'loading'" class="vw-msg m3d-msg">Carregando modelo…</div>
-    <div v-else-if="state === 'err'" class="vw-msg m3d-msg">Não foi possível mostrar este modelo 3D.</div>
+    <div v-if="state === 'loading'" class="vw-msg m3d-msg">{{ tr('Carregando modelo…') }}</div>
+    <div v-else-if="state === 'err'" class="vw-msg m3d-msg">{{ tr('Não foi possível mostrar este modelo 3D.') }}</div>
   </div>
 </template>

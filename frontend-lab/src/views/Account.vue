@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, computed, onMounted } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import Icon from "@/components/Icon.vue";
@@ -29,7 +30,7 @@ onMounted(() => { hideStatus(); page.title = "Minha conta"; });
 // senha
 const cur = ref(""); const n1 = ref(""); const n2 = ref(""); const busy = ref(false);
 async function changePassword() {
-  if (n1.value.length < (cfg.passwordMinLength || 5)) return toast(`A nova senha precisa ter ao menos ${cfg.passwordMinLength || 5} caracteres.`, "err");
+  if (n1.value.length < (cfg.passwordMinLength || 5)) return toast(tr("A nova senha precisa ter ao menos {n} caracteres.", { n: cfg.passwordMinLength || 5 }), "err");
   if (n1.value !== n2.value) return toast("As duas senhas novas não são iguais.", "err");
   busy.value = true;
   try {
@@ -51,7 +52,7 @@ async function pkAdd() {
   try { await authApi.passkeyRegister(name, pkPass.value); toast("Chave de acesso cadastrada."); pkPass.value = ""; await pkLoad(); } catch (e) { toastError(e); }
 }
 async function pkDel(c) {
-  if (!(await askConfirm({ title: "Remover chave de acesso", message: `"${c.name}" deixará de funcionar.`, confirm: "Remover", danger: true }))) return;
+  if (!(await askConfirm({ title: "Remover chave de acesso", message: tr('"{name}" deixará de funcionar.', { name: c.name }), confirm: "Remover", danger: true }))) return;
   try { await authApi.passkeyDelete(c.id, pkPass.value); toast("Removida."); await pkLoad(); } catch (e) { toastError(e); }
 }
 
@@ -89,7 +90,7 @@ async function newKey() {
   try { await authApi.createApiKey({ name, days: 30 }); toast("Chave criada."); await loadKeys(); } catch (e) { toastError(e); }
 }
 async function delKey(k) {
-  if (!(await askConfirm({ title: "Apagar chave", message: `A chave "${k.name}" deixará de funcionar.`, confirm: "Apagar", danger: true }))) return;
+  if (!(await askConfirm({ title: "Apagar chave", message: tr('A chave "{name}" deixará de funcionar.', { name: k.name }), confirm: "Apagar", danger: true }))) return;
   try { await authApi.deleteApiKey(k.name); await loadKeys(); } catch (e) { toastError(e); }
 }
 async function showKey(k) { await showInfo({ title: k.name, message: k.token || "(sem token)", confirm: "Fechar" }); }
@@ -110,75 +111,75 @@ onMounted(() => { void loadKeys(); void loadLinks(); });
 <template>
   <div class="page">
     <div class="wrap">
-      <div class="phead"><div class="ph-t hue h-cyan"><span class="ph-ico"><Icon name="person" /></span><h1>Minha conta</h1></div><div class="crumbs"><span>{{ app.user.username }}</span></div></div>
-      <div class="tabs icotabs" role="tablist"><button v-for="[id, l, ic] in tabs" :key="id" role="tab" :aria-selected="tab === id" :title="l" :aria-label="l" @click="router.push('/ajustes/' + id)"><Icon :name="ic" /><span class="tl">{{ l }}</span></button></div>
+      <div class="phead"><div class="ph-t hue h-cyan"><span class="ph-ico"><Icon name="person" /></span><h1>{{ tr('Minha conta') }}</h1></div><div class="crumbs"><span>{{ app.user.username }}</span></div></div>
+      <div class="tabs icotabs" role="tablist"><button v-for="[id, l, ic] in tabs" :key="id" role="tab" :aria-selected="tab === id" :title="tr(l)" :aria-label="tr(l)" @click="router.push('/ajustes/' + id)"><Icon :name="ic" /><span class="tl">{{ tr(l) }}</span></button></div>
 
       <section v-if="tab === 'perfil'" class="card">
-        <h2>Trocar senha</h2>
+        <h2>{{ tr('Trocar senha') }}</h2>
         <form class="form" @submit.prevent="changePassword">
-          <label>Senha atual<input v-model="cur" type="password" autocomplete="current-password" /></label>
-          <label>Nova senha<input v-model="n1" type="password" autocomplete="new-password" /></label>
-          <label>Repita a nova senha<input v-model="n2" type="password" autocomplete="new-password" /></label>
-          <button class="btn pri" :disabled="busy || !cur || !n1">Alterar senha</button>
+          <label>{{ tr('Senha atual') }}<input v-model="cur" type="password" autocomplete="current-password" /></label>
+          <label>{{ tr('Nova senha') }}<input v-model="n1" type="password" autocomplete="new-password" /></label>
+          <label>{{ tr('Repita a nova senha') }}<input v-model="n2" type="password" autocomplete="new-password" /></label>
+          <button class="btn pri" :disabled="busy || !cur || !n1">{{ tr('Alterar senha') }}</button>
         </form>
       </section>
 
       <section v-else-if="tab === 'seguranca'" class="card segcard">
         <div v-if="isApp" class="appbox">
-          <div class="ch"><span class="chi"><Icon name="lock" /></span><div class="cht"><b>App Android</b><small>Bloqueio ao abrir e servidor</small></div></div>
-          <label class="applock"><input type="checkbox" :checked="lockOn" @change="toggleLock($event.target.checked)" /> Pedir biometria ou PIN ao abrir o app</label>
-          <button v-if="bioSaved" class="btn" type="button" @click="bioOff">Desligar a entrada com biometria (apagar a senha guardada)</button>
-          <small v-else class="meta">Entrada com biometria desligada. Para ativar, saia e entre de novo com a senha: o app pergunta.</small>
-          <button class="btn" type="button" @click="changeServer">Trocar o endereço do servidor</button>
+          <div class="ch"><span class="chi"><Icon name="lock" /></span><div class="cht"><b>{{ tr('App Android') }}</b><small>{{ tr('Bloqueio ao abrir e servidor') }}</small></div></div>
+          <label class="applock"><input type="checkbox" :checked="lockOn" @change="toggleLock($event.target.checked)" /> {{ tr('Pedir biometria ou PIN ao abrir o app') }}</label>
+          <button v-if="bioSaved" class="btn" type="button" @click="bioOff">{{ tr('Desligar a entrada com biometria (apagar a senha guardada)') }}</button>
+          <small v-else class="meta">{{ tr('Entrada com biometria desligada. Para ativar, saia e entre de novo com a senha: o app pergunta.') }}</small>
+          <button class="btn" type="button" @click="changeServer">{{ tr('Trocar o endereço do servidor') }}</button>
         </div>
-        <div class="ch"><span class="chi"><Icon name="shield" /></span><div class="cht"><b>Verificação em duas etapas</b><small>Aplicativo autenticador</small></div><span class="stchip" :class="app.user.otpEnabled ? 'ok' : 'off'"><Icon :name="app.user.otpEnabled ? 'tick' : 'dismiss'" />{{ app.user.otpEnabled ? "Ativada" : "Desativada" }}</span></div>
+        <div class="ch"><span class="chi"><Icon name="shield" /></span><div class="cht"><b>{{ tr('Verificação em duas etapas') }}</b><small>{{ tr('Aplicativo autenticador') }}</small></div><span class="stchip" :class="app.user.otpEnabled ? 'ok' : 'off'"><Icon :name="app.user.otpEnabled ? 'tick' : 'dismiss'" />{{ app.user.otpEnabled ? "Ativada" : "Desativada" }}</span></div>
         <form class="sec-form" @submit.prevent="otpStart">
-          <div class="pwf"><Icon name="lock" /><input v-model="otpPass" type="password" autocomplete="current-password" placeholder="Sua senha" aria-label="Sua senha" /></div>
+          <div class="pwf"><Icon name="lock" /><input v-model="otpPass" type="password" autocomplete="current-password" :placeholder="tr('Sua senha')" :aria-label="tr('Sua senha')" /></div>
           <div class="acts">
             <button class="btn pri" type="submit" :disabled="!otpPass || otpBusy"><Icon name="shield" /><span>{{ app.user.otpEnabled ? "Gerar novo código" : "Ativar" }}</span></button>
-            <button v-if="app.user.otpEnabled" class="btn danger sq" type="button" title="Desativar verificação em duas etapas" aria-label="Desativar verificação em duas etapas" :disabled="!otpPass || otpBusy" @click="otpOff"><Icon name="dismiss" /></button>
+            <button v-if="app.user.otpEnabled" class="btn danger sq" type="button" :title="tr('Desativar verificação em duas etapas')" :aria-label="tr('Desativar verificação em duas etapas')" :disabled="!otpPass || otpBusy" @click="otpOff"><Icon name="dismiss" /></button>
           </div>
         </form>
         <form v-if="otpUrl" class="qrbox" @submit.prevent="otpFinish">
           <QrCode :text="otpUrl" />
-          <p class="hint c">Leia o QR code no aplicativo autenticador (Google Authenticator, Aegis…).</p>
-          <div class="pwf codef"><Icon name="key" /><input v-model="otpCode" inputmode="numeric" autocomplete="one-time-code" placeholder="Código de 6 dígitos" aria-label="Código de 6 dígitos" /><button class="btn pri sq" type="submit" title="Confirmar" aria-label="Confirmar" :disabled="!otpCode || otpBusy"><Icon name="tick" /></button></div>
-          <div class="acts c"><button class="btn sq" type="button" title="Copiar o link do código" aria-label="Copiar o link do código" @click="copy(otpUrl)"><Icon name="copy" /></button><button class="btn sq" type="button" title="Cancelar" aria-label="Cancelar" @click="otpUrl = otpCode = ''"><Icon name="dismiss" /></button></div>
+          <p class="hint c">{{ tr('Leia o QR code no aplicativo autenticador (Google Authenticator, Aegis…).') }}</p>
+          <div class="pwf codef"><Icon name="key" /><input v-model="otpCode" inputmode="numeric" autocomplete="one-time-code" :placeholder="tr('Código de 6 dígitos')" :aria-label="tr('Código de 6 dígitos')" /><button class="btn pri sq" type="submit" :title="tr('Confirmar')" :aria-label="tr('Confirmar')" :disabled="!otpCode || otpBusy"><Icon name="tick" /></button></div>
+          <div class="acts c"><button class="btn sq" type="button" :title="tr('Copiar o link do código')" :aria-label="tr('Copiar o link do código')" @click="copy(otpUrl)"><Icon name="copy" /></button><button class="btn sq" type="button" :title="tr('Cancelar')" :aria-label="tr('Cancelar')" @click="otpUrl = otpCode = ''"><Icon name="dismiss" /></button></div>
         </form>
         <div v-if="pkOn" class="pk-sec">
-        <h2>Chave de acesso (passkey)</h2>
-        <p class="meta">Entrar só com a biometria do aparelho (rosto, digital ou PIN), sem digitar usuário e senha. Cadastre uma chave em cada aparelho. Chaves cadastradas antes de 11/11/2026 só servem como segundo fator: cadastre uma nova para entrar sem senha.</p>
+        <h2>{{ tr('Chave de acesso (passkey)') }}</h2>
+        <p class="meta">{{ tr('Entrar só com a biometria do aparelho (rosto, digital ou PIN), sem digitar usuário e senha. Cadastre uma chave em cada aparelho. Chaves cadastradas antes de 11/11/2026 só servem como segundo fator: cadastre uma nova para entrar sem senha.') }}</p>
         <div v-if="pks.length" class="tbl">
-          <div v-for="c in pks" :key="c.id" class="trow"><div class="main"><b>{{ c.name }}</b><small>criada {{ c.createdAt ? date(new Date(c.createdAt * 1000).toISOString()) : "" }}</small></div><button class="ib" title="Remover" aria-label="Remover chave" @click="pkDel(c)"><Icon name="trash" /></button></div>
+          <div v-for="c in pks" :key="c.id" class="trow"><div class="main"><b>{{ c.name }}</b><small>{{ tr('criada') }} {{ c.createdAt ? date(new Date(c.createdAt * 1000).toISOString()) : "" }}</small></div><button class="ib" :title="tr('Remover')" :aria-label="tr('Remover chave')" @click="pkDel(c)"><Icon name="trash" /></button></div>
         </div>
-        <div class="form"><label v-if="pks.length">Sua senha (para alterar)<input v-model="pkPass" type="password" autocomplete="current-password" /></label>
-          <button class="btn" type="button" @click="pkAdd"><Icon name="key" /><span>Cadastrar chave de acesso</span></button></div>
+        <div class="form"><label v-if="pks.length">{{ tr('Sua senha (para alterar)') }}<input v-model="pkPass" type="password" autocomplete="current-password" /></label>
+          <button class="btn" type="button" @click="pkAdd"><Icon name="key" /><span>{{ tr('Cadastrar chave de acesso') }}</span></button></div>
         </div>
       </section>
 
       <section v-else-if="tab === 'chaves'" class="card">
-        <div class="cardhead"><h2>Chaves de API</h2><button class="btn" @click="newKey" title="Nova chave" aria-label="Nova chave"><Icon name="plus" /><span class="lbl">Nova chave</span></button></div>
-        <div v-if="keys === null" class="vazio">Carregando…</div>
-        <div v-else-if="!keys.length" class="vazio">Nenhuma chave criada.</div>
+        <div class="cardhead"><h2>{{ tr('Chaves de API') }}</h2><button class="btn" @click="newKey" :title="tr('Nova chave')" :aria-label="tr('Nova chave')"><Icon name="plus" /><span class="lbl">{{ tr('Nova chave') }}</span></button></div>
+        <div v-if="keys === null" class="vazio">{{ tr('Carregando…') }}</div>
+        <div v-else-if="!keys.length" class="vazio">{{ tr('Nenhuma chave criada.') }}</div>
         <div v-else class="tbl">
           <div v-for="k in keys" :key="k.name" class="trow">
-            <div class="main"><b>{{ k.name }}</b><small v-if="k.expiresAt">expira em {{ date(new Date(k.expiresAt * 1000).toISOString()) }}</small></div>
-            <button class="ib" title="Ver chave" aria-label="Ver chave" @click="showKey(k)"><Icon name="eye" /></button>
-            <button class="ib" title="Apagar" aria-label="Apagar" @click="delKey(k)"><Icon name="trash" /></button>
+            <div class="main"><b>{{ k.name }}</b><small v-if="k.expiresAt">{{ tr('expira em') }} {{ date(new Date(k.expiresAt * 1000).toISOString()) }}</small></div>
+            <button class="ib" :title="tr('Ver chave')" :aria-label="tr('Ver chave')" @click="showKey(k)"><Icon name="eye" /></button>
+            <button class="ib" :title="tr('Apagar')" :aria-label="tr('Apagar')" @click="delKey(k)"><Icon name="trash" /></button>
           </div>
         </div>
       </section>
 
       <section v-else class="card">
-        <h2>Links compartilhados</h2>
-        <div v-if="links === null" class="vazio">Carregando…</div>
-        <div v-else-if="!links.length" class="vazio">Você ainda não compartilhou nada. Use “Compartilhar” em um arquivo ou pasta.</div>
+        <h2>{{ tr('Links compartilhados') }}</h2>
+        <div v-if="links === null" class="vazio">{{ tr('Carregando…') }}</div>
+        <div v-else-if="!links.length" class="vazio">{{ tr('Você ainda não compartilhou nada. Use “Compartilhar” em um arquivo ou pasta.') }}</div>
         <div v-else class="tbl">
           <div v-for="l in links" :key="l.hash" class="trow">
             <div class="main"><b>{{ String(l.path).split("/").filter(Boolean).pop() || l.source }}</b><small>{{ l.source }} · {{ l.expire ? "expira " + date(new Date(l.expire * 1000).toISOString()) : "sem validade" }}</small></div>
-            <button class="ib" title="Copiar link" aria-label="Copiar link" @click="copy(l.shareURL || origin + '/public/share/' + l.hash)"><Icon name="link" /></button>
-            <button class="ib" title="Editar opções" aria-label="Editar opções" @click="editLink(l)"><Icon name="edit" /></button>
-            <button class="ib" title="Remover" aria-label="Remover" @click="delLink(l)"><Icon name="trash" /></button>
+            <button class="ib" :title="tr('Copiar link')" :aria-label="tr('Copiar link')" @click="copy(l.shareURL || origin + '/public/share/' + l.hash)"><Icon name="link" /></button>
+            <button class="ib" :title="tr('Editar opções')" :aria-label="tr('Editar opções')" @click="editLink(l)"><Icon name="edit" /></button>
+            <button class="ib" :title="tr('Remover')" :aria-label="tr('Remover')" @click="delLink(l)"><Icon name="trash" /></button>
           </div>
         </div>
       </section>

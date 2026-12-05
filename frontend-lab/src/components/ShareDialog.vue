@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 // Compartilhar com link: validade, senha, limite de downloads, aparência e permissões.
 import { ref, computed, watch } from "vue";
 import Icon from "./Icon.vue";
@@ -56,26 +57,26 @@ async function remove() {
 
 <template>
   <div v-if="shareDlg.open" class="fs-ov" @click.self="closeShare(shareDlg.link)" @keydown.esc="closeShare(shareDlg.link)">
-    <div class="fs-box sh-box" role="dialog" aria-modal="true" aria-label="Compartilhar com link">
-      <div class="fs-top"><span class="fs-prev"><Icon name="share" /></span><div><b>Compartilhar com link</b><small>{{ shareDlg.item && shareDlg.item.name }}</small></div></div>
+    <div class="fs-box sh-box" role="dialog" aria-modal="true" :aria-label="tr('Compartilhar com link')">
+      <div class="fs-top"><span class="fs-prev"><Icon name="share" /></span><div><b>{{ tr('Compartilhar com link') }}</b><small>{{ shareDlg.item && shareDlg.item.name }}</small></div></div>
 
-      <div v-if="editing" class="sh-url"><input readonly :value="url" aria-label="Endereço do link" @focus="$event.target.select()" /><button class="btn" type="button" @click="copy"><Icon name="copy" /><span>Copiar</span></button></div>
+      <div v-if="editing" class="sh-url"><input readonly :value="url" :aria-label="tr('Endereço do link')" @focus="$event.target.select()" /><button class="btn" type="button" @click="copy"><Icon name="copy" /><span>{{ tr('Copiar') }}</span></button></div>
 
-      <div class="sh-row"><span class="fs-lbl">Vale por</span>
-        <select v-model="f.mode" aria-label="Validade"><option value="never">Sem validade</option><option value="minutes">minutos</option><option value="hours">horas</option><option value="days">dias</option></select>
-        <input v-if="f.mode !== 'never'" v-model="f.num" type="number" min="1" inputmode="numeric" aria-label="Quantidade" /></div>
-      <label class="sh-row"><span class="fs-lbl">Senha</span><input v-model="f.password" type="password" autocomplete="new-password" :placeholder="f.hasPw ? 'Já tem senha (deixe vazio para manter)' : 'Sem senha'" />
-        <span v-if="f.hasPw" class="sh-chk"><input id="shcl" v-model="f.clearPw" type="checkbox" /><label for="shcl">Tirar a senha</label></span></label>
-      <label class="sh-row"><span class="fs-lbl">Limite de downloads</span><input v-model="f.downloadsLimit" type="number" min="0" inputmode="numeric" placeholder="Sem limite" /></label>
-      <label class="sh-row"><span class="fs-lbl">Título da página</span><input v-model="f.title" type="text" placeholder="Nome do item" /></label>
-      <label class="sh-row"><span class="fs-lbl">Tema</span><select v-model="f.theme"><option value="">Do visitante</option><option value="dark">Sempre escuro</option><option value="light">Sempre claro</option></select></label>
-      <label v-if="isDir" class="sh-chk2"><input v-model="f.allowCreate" type="checkbox" /> Permitir que enviem arquivos para esta pasta</label>
-      <label class="sh-chk2"><input v-model="f.disableDownload" type="checkbox" /> Só visualizar (sem botão de baixar)</label>
+      <div class="sh-row"><span class="fs-lbl">{{ tr('Vale por') }}</span>
+        <select v-model="f.mode" :aria-label="tr('Validade')"><option value="never">{{ tr('Sem validade') }}</option><option value="minutes">{{ tr('minutos') }}</option><option value="hours">{{ tr('horas') }}</option><option value="days">{{ tr('dias') }}</option></select>
+        <input v-if="f.mode !== 'never'" v-model="f.num" type="number" min="1" inputmode="numeric" :aria-label="tr('Quantidade')" /></div>
+      <label class="sh-row"><span class="fs-lbl">{{ tr('Senha') }}</span><input v-model="f.password" type="password" autocomplete="new-password" :placeholder="f.hasPw ? tr('Já tem senha (deixe vazio para manter)') : tr('Sem senha')" />
+        <span v-if="f.hasPw" class="sh-chk"><input id="shcl" v-model="f.clearPw" type="checkbox" /><label for="shcl">{{ tr('Tirar a senha') }}</label></span></label>
+      <label class="sh-row"><span class="fs-lbl">{{ tr('Limite de downloads') }}</span><input v-model="f.downloadsLimit" type="number" min="0" inputmode="numeric" :placeholder="tr('Sem limite')" /></label>
+      <label class="sh-row"><span class="fs-lbl">{{ tr('Título da página') }}</span><input v-model="f.title" type="text" :placeholder="tr('Nome do item')" /></label>
+      <label class="sh-row"><span class="fs-lbl">{{ tr('Tema') }}</span><select v-model="f.theme"><option value="">{{ tr('Do visitante') }}</option><option value="dark">{{ tr('Sempre escuro') }}</option><option value="light">{{ tr('Sempre claro') }}</option></select></label>
+      <label v-if="isDir" class="sh-chk2"><input v-model="f.allowCreate" type="checkbox" /> {{ tr('Permitir que enviem arquivos para esta pasta') }}</label>
+      <label class="sh-chk2"><input v-model="f.disableDownload" type="checkbox" /> {{ tr('Só visualizar (sem botão de baixar)') }}</label>
 
       <div class="fs-act">
-        <button v-if="editing" class="btn danger" type="button" @click="remove"><Icon name="trash" /><span>Remover link</span></button>
+        <button v-if="editing" class="btn danger" type="button" @click="remove"><Icon name="trash" /><span>{{ tr('Remover link') }}</span></button>
         <span class="sp"></span>
-        <button class="btn" type="button" @click="closeShare(shareDlg.link)">Fechar</button>
+        <button class="btn" type="button" @click="closeShare(shareDlg.link)">{{ tr('Fechar') }}</button>
         <button class="btn pri" type="button" :disabled="busy" @click="save">{{ editing ? "Salvar" : "Criar link" }}</button>
       </div>
     </div>
