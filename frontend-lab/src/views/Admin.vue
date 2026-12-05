@@ -119,7 +119,6 @@ const defOpts = [
   { path: "account.permissions.share", label: "Pode compartilhar links" },
   { path: "account.permissions.api", label: "Pode usar chaves de API" },
   { path: "account.requirePasswordChange", label: "Trocar a senha no primeiro acesso", hint: "A senha que você definir vale só para o primeiro login." },
-  { path: "account.lockPassword", label: "Não pode trocar a própria senha" },
   { path: "listing.showHidden", label: "Mostrar arquivos ocultos" },
 ];
 const defGet = (path) => !!path.split(".").reduce((o, k) => o?.[k], defs.value);
