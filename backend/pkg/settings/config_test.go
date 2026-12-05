@@ -139,3 +139,79 @@ func TestInvalidConfig(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchResultsLimitConfig(t *testing.T) {
+	original := Config
+	t.Cleanup(func() { Config = original })
+	for _, tc := range []struct {
+		name    string
+		value   string
+		want    int
+		invalid bool
+	}{
+		{name: "default", want: 1000},
+		{name: "custom", value: "searchResultsLimit: 250", want: 250},
+		{name: "zero", value: "searchResultsLimit: 0", invalid: true},
+		{name: "negative", value: "searchResultsLimit: -1", invalid: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configFile := filepath.Join(t.TempDir(), "config.yaml")
+			content := "server:\n  sources:\n    - path: .\n  " + tc.value + "\n"
+			if err := os.WriteFile(configFile, []byte(content), 0644); err != nil {
+				t.Fatal(err)
+			}
+			if err := loadConfigWithDefaults(configFile, true); err != nil {
+				t.Fatal(err)
+			}
+			err := ValidateConfig(Config)
+			if tc.invalid {
+				if err == nil {
+					t.Fatal("expected invalid search result limit to be rejected")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if Config.Server.SearchResultsLimit != tc.want {
+				t.Fatalf("want %d, got %d", tc.want, Config.Server.SearchResultsLimit)
+			}
+		})
+	}
+}
+
+func TestConfigLoadWithoutServerMap(t *testing.T) {
+	original := Config
+	t.Cleanup(func() { Config = original })
+	for _, tc := range []struct {
+		name    string
+		content string
+		loadErr bool
+	}{
+		{name: "empty file", content: ""},
+		{name: "no server key", content: "frontend:\n  name: test\n"},
+		{name: "null server", content: "server:\n"},
+		{name: "scalar server", content: "server: test\n", loadErr: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			configFile := filepath.Join(t.TempDir(), "config.yaml")
+			if err := os.WriteFile(configFile, []byte(tc.content), 0644); err != nil {
+				t.Fatal(err)
+			}
+			err := loadConfigWithDefaults(configFile, true)
+			if tc.loadErr {
+				if err == nil {
+					t.Fatal("expected an error for a non-map server section")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("error loading config file: %v", err)
+			}
+			// no sources are configured, so validation should report it
+			if err := ValidateConfig(Config); err == nil {
+				t.Fatal("expected validation error for config with missing required sources, got nil")
+			}
+		})
+	}
+}

@@ -1,16 +1,12 @@
 /* Halloween Theme Styles - Only apply when halloween-theme class is present */
 
-.halloween-theme {
-  --primaryColor: var(--icon-orange);
-}
-
-body:has(#login.halloween-theme) {
+body:has(.halloween-theme) {
   --primaryColor: var(--icon-orange);
 }
 
 html.halloween-theme {
   background-color: #000;
-  background-image: var(--halloween-pattern-dark);
+  background-image: url("/img/halloween-pattern.svg");
   background-repeat: repeat;
   background-position: center top;
   background-size: var(--halloween-pattern-size, auto);
@@ -19,7 +15,7 @@ html.halloween-theme {
 
 html.halloween-theme:not(.dark-mode) {
   background-color: #ececec;
-  background-image: var(--halloween-pattern-light);
+  background-image: url("/img/halloween-pattern-light.svg");
 }
 
 body.halloween-theme,
@@ -47,7 +43,7 @@ body.halloween-theme,
 /* Tombstone Shape for Login Card */
 .login-card.tombstone {
   /* Updated background for more subtle levels of detail/texture */
-  background:
+  --tombstone-bg:
     linear-gradient(45deg, transparent 30%, rgb(0 0 0 / 15%) 30.2%, transparent 30.5%),
     linear-gradient(135deg, transparent 60%, rgb(0 0 0 / 12%) 60.3%, transparent 60.6%),
     linear-gradient(75deg, transparent 45%, rgb(0 0 0 / 10%) 45.1%, transparent 45.2%),
@@ -62,6 +58,7 @@ body.halloween-theme,
     linear-gradient(135deg, rgb(0 0 0 / 10%) 0%, transparent 100%),
     linear-gradient(225deg, rgb(0 0 0 / 10%) 0%, transparent 100%),
     linear-gradient(180deg, #e8e8e8 0%, #c0c0c0 50%, #a8a8a8 100%);
+  background: var(--tombstone-bg);
   border: 4px solid #888;
   border-radius: 0 0 20px 20px;
   box-shadow:

@@ -9,12 +9,24 @@
       <p>{{ $t("prompts.renameMessage") }}</p>
 
       <div v-if="item.type !== 'directory'" class="filename-inputs">
+      <i class="file-type-icon" :class="typeInfo.classes" aria-hidden="true">{{ typeInfo.materialSymbol }}</i>
       <input ref="filenameInput" aria-label="New Name" class="input" :class="{ 'form-invalid': !validation.valid }" v-focus type="text" @keydown="onKeydown" @keyup="onKeyup" v-model.trim="fileName" @input="updateFullName" />
       <span class="extension-separator">.</span> <!--eslint-disable-line @intlify/vue-i18n/no-raw-text-->
-      <input class="input extension-input" type="text" @keydown="onKeydown" @keyup="onKeyup" v-model.trim="fileExtension" @input="updateFullName" />
+      <input
+        class="input extension-input"
+        type="text"
+        :aria-label="$t('general.rename')"
+        @keydown="onKeydown"
+        @keyup="onKeyup"
+        v-model.trim="fileExtension"
+        @input="updateFullName"
+      />
     </div>
 
-    <input v-else ref="directoryInput" class="input" aria-label="New Name" :class="{ 'form-invalid': !validation.valid }" v-focus type="text" @keydown="onKeydown" @keyup="onKeyup" v-model.trim="name" />
+    <div v-else class="filename-inputs">
+      <i class="file-type-icon" :class="typeInfo.classes" aria-hidden="true">{{ typeInfo.materialSymbol }}</i>
+      <input ref="directoryInput" class="input" aria-label="New Name" :class="{ 'form-invalid': !validation.valid }" v-focus type="text" @keydown="onKeydown" @keyup="onKeyup" v-model.trim="name" />
+    </div>
     <p v-if="!validation.valid && name.length > 0" class="validation-error">
       <span v-if="validation.reason === 'conflict'">
         {{ $t("prompts.renameMessageConflict", { filename: name }) }}
@@ -47,6 +59,7 @@ import { mutations, state, getters } from "@/store";
 import { eventBus } from '@/store/eventBus';
 import { notify } from "@/notify";
 import { getFileExtension, removePrefix } from '@/utils/files.js';
+import { getTypeInfo, getTypeInfoFromExt } from "@/utils/mimetype";
 import { url } from "@/utils";
 import LoadingSpinner from "@/components/LoadingSpinner.vue";
 export default {
@@ -55,6 +68,10 @@ export default {
     LoadingSpinner,
   },
   props: {
+    promptId: {
+      type: [String, Number],
+      default: null,
+    },
     item: {
       type: Object,
       required: true,
@@ -101,18 +118,20 @@ export default {
     isPreviewView() {
       return getters.isPreviewView();
     },
+    typeInfo() {
+      return this.item.type === 'directory' ? getTypeInfo('directory') : getTypeInfoFromExt(this.name);
+    },
   },
-  mounted() {
-    this.$nextTick(() => {
-      // Auto-focus filename input field
-      if (this.item.type !== 'directory') {
-        const filenameInput = this.$refs.filenameInput;
-        filenameInput?.select();
-      } else {
-        const directoryInput = this.$refs.directoryInput;
-        directoryInput?.select();
-      }
-    });
+  async mounted() {
+    await this.$nextTick();
+    // Auto-focus filename input field
+    if (this.item.type !== 'directory') {
+      const filenameInput = this.$refs.filenameInput;
+      filenameInput?.select();
+    } else {
+      const directoryInput = this.$refs.directoryInput;
+      directoryInput?.select();
+    }
   },
   methods: {
     onKeydown(event) {
@@ -133,7 +152,7 @@ export default {
     updateFullName() {
       // Combine filename and extension
       if (this.item.type !== 'directory') {
-        this.name = this.fileExtension 
+        this.name = this.fileExtension
           ? `${this.fileName}.${this.fileExtension}`
           : this.fileName;
       }
@@ -218,18 +237,19 @@ export default {
         }
         notify.showSuccessToast(this.$t("prompts.renameSuccess"));
         eventBus.emit('itemsRenamed');
+        state.pendingHighlight = { path: newPath, source: getters.isShare() ? state.shareInfo.hash : this.item.source };
         mutations.closeTopPrompt();
 
         if (this.isPreviewView) {
           // Navigate only if we rename the file that we're currently previewing (eg: from fileTree)
           const currentReqPath = this.normalizePath(state.req?.path);
           const oldItemPath = this.normalizePath(this.item.path);
-          
+
           // For shares compare path and for regulars compare both path and source
           const isCurrentItem = getters.isShare()
             ? currentReqPath === oldItemPath
             : (currentReqPath === oldItemPath && this.item.source === state.req?.source);
-          
+
           if (isCurrentItem) {
             // Navigate to the renamed file
             const source = getters.isShare() ? state.shareInfo.hash : this.item.source;
@@ -244,14 +264,14 @@ export default {
         console.error(error);
         // Parse the error response structure (similar to Delete.vue)
         let errorMessage = this.$t("prompts.renameFailed");
-        
+
         if (error?.failed && error.failed.length > 0) {
           // Get message from first failed item
           errorMessage = error.failed[0].message || errorMessage;
         } else if (error?.message) {
           errorMessage = error.message;
         }
-        
+
         notify.showError(errorMessage);
       } finally {
         this.renaming = false;
@@ -290,6 +310,10 @@ export default {
 
 .extension-separator {
   font-weight: bold;
+}
+
+.file-type-icon {
+  flex-shrink: 0;
 }
 
 .loading-content {

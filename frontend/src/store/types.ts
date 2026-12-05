@@ -1,5 +1,7 @@
 // Store type definitions
 
+import type { Component } from "vue";
+
 export interface FileListItem {
   name: string;
   path: string;
@@ -7,11 +9,13 @@ export interface FileListItem {
   type?: string;
   source?: string;
   modified?: string;
+  created?: string;
   hasPreview?: boolean;
   viewToken?: string;
   isShared?: boolean;
   pinned?: boolean;
   hidden?: boolean;
+  metadata?: unknown;
 }
 
 export interface ReqObject {
@@ -32,6 +36,7 @@ export interface ReqObject {
   source?: string;
   content?: string;
   modified?: string;
+  created?: string;
   hasPreview?: boolean;
   subtitles?: unknown[];
   viewToken?: string;
@@ -66,6 +71,15 @@ export interface ShareInfoObject {
   allowDelete?: boolean;
   disableDownload?: boolean;
   showHidden?: boolean;
+  quotaLimitBytes?: number;
+  quotaUsedBytes?: number;
+  quotaAvailableBytes?: number;
+  /** Applicable folder storage quotas for this share root (from share/info). */
+  folderQuotas?: Array<{
+    limitBytes: number;
+    usedBytes?: number;
+    reservedBytes?: number;
+  }>;
 }
 
 export interface Permissions {
@@ -95,26 +109,38 @@ export interface SidebarLink {
 }
 
 export interface Prompt {
-  id?: number;
-  name?: string;
-  parentId?: number;
-  pinned?: boolean;
+  id?: number | undefined;
+  name?: string | undefined;
+  parentId?: number | undefined;
+  pinned?: boolean | undefined;
   confirm?: unknown;
   action?: unknown;
-  props?: Record<string, unknown>;
+  props?: Record<string, unknown> | undefined;
   discard?: unknown;
   cancel?: unknown;
 }
 
+/** Scope quota snapshot from GET /api/settings/sources (sidebar usage bar). */
+export interface ScopeQuotaInfo {
+  quotaKind?: string;
+  limitBytes: number;
+  usedBytes?: number;
+  reservedBytes?: number;
+  meter?: string;
+  configuredMeter?: string;
+  effectiveMeter?: string;
+  measurementStatus?: string;
+}
+
 export interface SourceInfo {
-  pathPrefix?: string;
+  pathPrefix?: string | undefined;
   used: number;
   total: number;
   usedAlt: number;
   totalRoot: number;
   usedAltRoot: number;
   usedPercentage: number;
-  usageScopeMismatch?: boolean;
+  usageScopeMismatch?: boolean | undefined;
   status: string;
   name: string;
   files: number;
@@ -126,6 +152,8 @@ export interface SourceInfo {
   scanners: unknown[];
   readOnly: boolean;
   private: boolean;
+  indexingDisabled?: boolean | undefined;
+  scopeQuota?: ScopeQuotaInfo | undefined;
 }
 
 /** Raw shape of a single source entry as sent by /api/settings/sources or SSE updates. */
@@ -147,6 +175,8 @@ export interface SourceInfoUpdate {
   scanners?: unknown[];
   readOnly?: boolean;
   private?: boolean;
+  indexingDisabled?: boolean;
+  scopeQuota?: ScopeQuotaInfo;
 }
 
 export interface SourceFilePermissions {
@@ -191,12 +221,18 @@ export interface UserObject {
   permissions: Permissions;
   darkMode: boolean;
   disableSettings: boolean;
+  showAdvancedProfile?: boolean;
   debugOffice: boolean;
   preferEditorForMarkdown: boolean;
   showCopyPath?: boolean;
+  showTypeColumn?: boolean;
+  showCreationDateColumn?: boolean;
   hideFileExt?: string;
+  newFileTemplate?: string[];
   themeColor?: string;
   sidebarLinks?: SidebarLink[];
+  toolAccess?: Record<string, boolean>;
+  effectiveToolAccess?: Record<string, boolean>;
   profile: {
     username: string;
     email: string;
@@ -204,6 +240,7 @@ export interface UserObject {
   };
   // Optional properties that may be added dynamically
   disableViewingExt?: string;
+  disablePreviewExt?: string;
   disableOnlyOfficeExt?: string;
   displayNames?: string[];
   id?: number;
@@ -224,13 +261,16 @@ export interface UserObject {
   fileLoading?: {
     maxConcurrentUpload?: number;
     uploadChunkSizeMb?: number;
+    uploadStallTimeoutSeconds?: number;
     clearAll?: boolean;
     downloadChunkSizeMb?: number;
+    maxConcurrent?: number;
+    chunkSizeMb?: number;
   };
 }
 
 export interface RouteObject {
-  name?: string;
+  name?: string | symbol | null | undefined;
   path?: string;
   params?: unknown;
   query?: unknown;
@@ -241,7 +281,7 @@ export interface StoreState {
   tooltip: {
     show: boolean;
     content: string;
-    component: import("vue").Component | null;
+    component: Component | null;
     componentProps: Record<string, unknown> | null;
     x: number;
     y: number;
@@ -253,9 +293,10 @@ export interface StoreState {
     source: string;
     path: string;
     isShare?: boolean;
-  };
+  } | null;
   contextMenuHasItems: boolean;
   deletedItem: boolean;
+  pendingHighlight: { path: string; source?: string } | null;
   showOverflowMenu: boolean;
   sessionId: string;
   isSafari: boolean;
@@ -266,12 +307,45 @@ export interface StoreState {
   enforcedUserDefaults: {
     listing?: {
       viewMode?: string;
+      newFileTemplate?: boolean;
     };
   };
+  sidebarLinkDefaultsPolicy: {
+    items?: Array<{
+      enabled?: boolean;
+      enforced?: boolean;
+      link?: SidebarLink;
+    }>;
+    sources?: string[];
+  };
+  toolAccessDefaultsPolicy: {
+    items?: Array<{
+      toolId?: string;
+      enabled?: boolean;
+      enforced?: boolean;
+    }>;
+  };
+  shareDefaultsPolicy: {
+    values?: Record<string, unknown>;
+    enforced?: Record<string, boolean>;
+  };
   usages: unknown;
-  editor: unknown;
-  editorDirty: boolean;
-  editorSaveHandler: unknown;
+  editor: {
+    instance: unknown;
+    dirty: boolean;
+    saveHandler: (() => Promise<void>) | null;
+    jsonFormatted: boolean;
+    stats: {
+      lines: number | null;
+      words: number | null;
+      chars: number | null;
+    };
+    fontSize: number;
+    markdownSplitView: boolean;
+    scrollRatio: number;
+    scrollSource: 'editor' | 'viewer' | null;
+    scrollPath: string;
+  };
   realtimeActive: boolean | undefined;
   realtimeDownCount: number;
   popupPreviewSourceInfo: {
@@ -311,10 +385,15 @@ export interface StoreState {
   };
   previewRaw: string;
   oldReq: unknown;
+  /** Sort config for destination picker dialogs (copy/move/archive). Independent of the main listing sort. */
+  pickerSorting: {
+    by: string;
+    asc: boolean;
+  } | null;
   clipboard: {
     key: string;
     items: unknown[];
-    path?: string;
+    path?: string | undefined;
   };
   sharePassword: string;
   loading: Record<string, unknown>;
@@ -363,11 +442,12 @@ export interface StoreState {
     gestureHint: 'previous' | 'next' | 'close' | null;
     gestureHintCommitReady: boolean;
     gestureHintFlashClose: boolean;
+    sorting: { by: string; asc: boolean } | null;
   };
   playbackQueue: {
     queue: unknown[];
     currentIndex: number;
-    mode: 'sequential' | 'shuffle';
+    mode: 'single' | 'sequential' | 'shuffle';
     isPlaying: boolean;
     loop: 'off' | 'all' | 'single';
     shouldTogglePlayPause?: boolean;
@@ -380,10 +460,4 @@ export interface StoreState {
     minWidth: number;
     maxWidth: number;
   };
-  editorStats: {
-    lines: number | null;
-    words: number | null;
-    chars: number | null;
-  };
-  editorFontSize: number;
 }

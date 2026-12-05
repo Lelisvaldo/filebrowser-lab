@@ -1,4 +1,4 @@
-import { checkForNotification, expect, test } from "../test-setup";
+import { checkForNotification, expect, test } from "../test-setup.ts";
 
 /** Move/Copy prompt path line: PathPickerButton shows `/path (source)`; noauth config names the tree `exclude`. */
 const copyDestLabel = (page: import("@playwright/test").Page) =>
@@ -146,6 +146,7 @@ test("create a file with the same name as a directory", async({ page, checkForEr
   await expect(page).toHaveTitle("Graham's Filebrowser - Files - playwright-files");
   await openContextMenu();
   await page.locator('button[aria-label="New file"]').click();
+  await page.locator('button[aria-label="Empty file"]').click();
   await page.locator('button[aria-label="Create"]').click();
   await page.locator('input[aria-label="FileName Field"]').waitFor({ state: 'visible' });
   await page.locator('input[aria-label="FileName Field"]').fill('mytest');

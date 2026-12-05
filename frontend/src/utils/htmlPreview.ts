@@ -1,8 +1,8 @@
 import DOMPurify from "dompurify";
-import { getters, state } from "@/store";
-import { getCachedViewToken } from "@/api/viewToken";
-import { getViewURL } from "@/api/resources";
-import { getParentDir, resolveRelativePath } from "@/utils/url";
+import { getters, state } from "@/store/index.ts";
+import { getCachedViewToken } from "@/api/viewToken.js";
+import { getViewURL } from "@/api/resources.js";
+import { buildItemUrl, getParentDir, resolveRelativePath } from "@/utils/url.js";
 
 export const HTML_SANITIZE_CONFIG = {
   USE_PROFILES: { html: true, svg: true, svgFilters: true },
@@ -11,6 +11,28 @@ export const HTML_SANITIZE_CONFIG = {
   FORBID_TAGS: ["iframe", "object", "embed", "form", "base", "meta", "script"],
   FORBID_ATTR: ["target", "formaction"],
 };
+
+/**
+ * Sandboxed HTML preview iframe flags (no allow-scripts — scripts must never share an origin with the parent).
+ * allow-popups-to-escape-sandbox lets external links (target=_blank, rel=noopener) open as normal
+ * pages instead of inheriting the script-less sandbox and breaking.
+ */
+export const HTML_PREVIEW_SANDBOX =
+  "allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-top-navigation-by-user-activation";
+
+// Firefox does not match CSP 'self' against the parent origin inside synthetic
+// documents (blob:/about:srcdoc), so the concrete origin is listed as well.
+// Chromium and WebKit accept 'self'; keeping both is harmless and portable.
+const PREVIEW_ORIGIN =
+  typeof window !== "undefined" ? window.location.origin : "";
+const SAME_ORIGIN = PREVIEW_ORIGIN ? `'self' ${PREVIEW_ORIGIN}` : "'self'";
+
+// Passive resources may load from any HTTPS origin, matching normal HTML.
+// Scripts stay disabled (the iframe sandbox has no allow-scripts, and a script
+// in a same-origin frame could reach the parent app), and connect-src/frame-src
+// stay locked down.
+export const HTML_PREVIEW_CSP =
+  `default-src 'none'; script-src 'none'; img-src ${SAME_ORIGIN} https: data: blob:; media-src ${SAME_ORIGIN} https: data: blob:; style-src ${SAME_ORIGIN} https: 'unsafe-inline' data:; font-src ${SAME_ORIGIN} https: data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'`;
 
 const CSS_URL_PATTERN = /url\(\s*(['"]?)([^'")]+?)\1\s*\)/gi;
 const CSS_IMPORT_URL_PATTERN = /@import\s+url\(\s*['"]?([^'")\s]+)['"]?\s*\)/gi;
@@ -110,22 +132,19 @@ export function buildPreviewResourceUrl(
     getCachedViewToken(source);
 
   try {
-    let viewUrl;
-    if (getters.isShare()) {
-      viewUrl = getViewURL(
-        source,
-        resolvedPath,
-        viewToken,
-        {
-          path: state.shareInfo.subPath,
-          hash: state.shareInfo.hash,
-        },
-        false,
-        resolvedPath,
-      );
-    } else {
-      viewUrl = getViewURL(source, resolvedPath, viewToken, null, false, resolvedPath);
-    }
+    const viewUrl = getters.isShare()
+      ? getViewURL(
+          source,
+          resolvedPath,
+          viewToken,
+          {
+            path: state.shareInfo.subPath,
+            hash: state.shareInfo.hash,
+          },
+          false,
+          resolvedPath,
+        )
+      : getViewURL(source, resolvedPath, viewToken, null, false, resolvedPath);
     return viewUrl ?? href;
   } catch {
     return href;
@@ -214,29 +233,29 @@ export function rewriteHtmlResources(
   source: string,
 ): void {
   for (const [tag, attribute] of RESOURCE_ATTRIBUTES) {
-    doc.querySelectorAll(tag).forEach((element) => {
+    for (const element of doc.querySelectorAll(tag)) {
       if (!element.hasAttribute(attribute)) {
-        return;
+        continue;
       }
       if (tag === "link" && !shouldRewriteLinkHref(element)) {
-        return;
+        continue;
       }
       if (tag === "a") {
         const href = element.getAttribute("href");
         if (!href || !isLocalResourceReference(href)) {
-          return;
+          continue;
         }
       }
       rewriteAttribute(element, attribute, baseFilePath, source);
-    });
+    }
   }
 
-  doc.querySelectorAll("img[srcset], source[srcset]").forEach((element) => {
+  for (const element of doc.querySelectorAll("img[srcset], source[srcset]")) {
     const srcset = element.getAttribute("srcset");
     if (srcset) {
       element.setAttribute("srcset", rewriteSrcset(srcset, baseFilePath, source));
     }
-  });
+  }
 }
 
 export function rewriteDocumentStyles(
@@ -244,19 +263,83 @@ export function rewriteDocumentStyles(
   baseFilePath: string,
   source: string,
 ): void {
-  doc.querySelectorAll("style").forEach((styleEl) => {
+  for (const styleEl of doc.querySelectorAll("style")) {
     const css = styleEl.textContent;
     if (css) {
       styleEl.textContent = rewriteCssContent(css, baseFilePath, source);
     }
-  });
+  }
 
-  doc.querySelectorAll("[style]").forEach((element) => {
+  for (const element of doc.querySelectorAll("[style]")) {
     const style = element.getAttribute("style");
     if (style) {
       element.setAttribute("style", rewriteCssContent(style, baseFilePath, source));
     }
-  });
+  }
+}
+
+function buildHtmlViewerUrl(source: string, filePath: string): string {
+  const pathOnly = filePath.split(/[?#]/)[0];
+  const hashIndex = filePath.indexOf("#");
+  const url = new URL(buildItemUrl(source, pathOnly, true), window.location.origin);
+  // Keep the in-page anchor (page.html#section) so cross-page links land on the target section.
+  if (hashIndex >= 0) url.hash = filePath.slice(hashIndex + 1);
+  return url.href;
+}
+
+/** Same-origin FileBrowser viewer routes only (used to gate target="_top"). */
+export function isAllowedTopNavigationUrl(href: string, source: string): boolean {
+  try {
+    const url = new URL(href, window.location.origin);
+    if (url.origin !== window.location.origin || url.username || url.password) {
+      return false;
+    }
+    const prefix = new URL(buildItemUrl(source, "/", true), window.location.origin);
+    const prefixPath = prefix.pathname.endsWith("/")
+      ? prefix.pathname
+      : `${prefix.pathname}/`;
+    if (!url.pathname.startsWith(prefixPath)) {
+      return false;
+    }
+    const relative = decodeURIComponent(url.pathname.slice(prefixPath.length));
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: Reject control characters in navigation paths.
+    if (!relative || !/\.html?$/i.test(relative) || /[\x00-\x1f\\]/.test(relative)) {
+      return false;
+    }
+    return !relative.split("/").some((part) => part === "." || part === "..");
+  } catch {
+    return false;
+  }
+}
+
+function applyPreviewLinkTargets(doc: ParentNode, source: string, pageViewerUrls: Set<string>): void {
+  for (const anchor of doc.querySelectorAll("a[href]")) {
+    const href = anchor.getAttribute("href") ?? "";
+    if (pageViewerUrls.has(href) && isAllowedTopNavigationUrl(href, source)) {
+      anchor.setAttribute("target", "_top");
+      continue;
+    }
+    if (/^https?:/i.test(href)) {
+      anchor.setAttribute("target", "_blank");
+      anchor.setAttribute("rel", "noopener noreferrer");
+    }
+  }
+}
+
+function wrapPreviewDocument(htmlEl: HTMLElement): string {
+  const doc = htmlEl.ownerDocument;
+  const head = doc.head ?? htmlEl.querySelector("head");
+  if (head) {
+    const charset = doc.createElement("meta");
+    charset.setAttribute("charset", "utf-8");
+    head.insertBefore(charset, head.firstChild);
+
+    const csp = doc.createElement("meta");
+    csp.setAttribute("http-equiv", "Content-Security-Policy");
+    csp.setAttribute("content", HTML_PREVIEW_CSP);
+    head.insertBefore(csp, charset.nextSibling);
+  }
+  return `<!DOCTYPE html>\n${htmlEl.outerHTML}`;
 }
 
 export interface HtmlPreview {
@@ -269,6 +352,18 @@ export function buildHtmlPreview(
   source: string,
 ): HtmlPreview {
   const doc = new DOMParser().parseFromString(content, "text/html");
+  const pageLinks = new Map<string, string>();
+  for (const anchor of doc.querySelectorAll("a[href]")) {
+    const href = anchor.getAttribute("href") ?? "";
+    if (!isLocalResourceReference(href)) continue;
+    const resolved = resolveRelativePath(filePath, href);
+    const pathOnly = resolved.split(/[?#]/)[0];
+    if (!pathOnly || !/\.html?$/i.test(pathOnly)) continue;
+    pageLinks.set(
+      buildPreviewResourceUrl(href, filePath, source),
+      buildHtmlViewerUrl(source, resolved),
+    );
+  }
   rewriteHtmlResources(doc, filePath, source);
   rewriteDocumentStyles(doc, filePath, source);
 
@@ -276,8 +371,28 @@ export function buildHtmlPreview(
 
   DOMPurify.addHook("uponSanitizeAttribute", blockUnsafeUriAttributes);
   try {
-    const srcdoc = String(DOMPurify.sanitize(serialized, HTML_SANITIZE_CONFIG));
-    return { srcdoc };
+    const sanitized = DOMPurify.sanitize(serialized, {
+      ...HTML_SANITIZE_CONFIG,
+      RETURN_DOM: true,
+    }) as unknown as HTMLElement;
+
+    for (const anchor of sanitized.querySelectorAll("a")) {
+      anchor.removeAttribute("data-filebrowser-html-link");
+    }
+
+    const pageViewerUrls = new Set<string>();
+    for (const anchor of sanitized.querySelectorAll("a[href]")) {
+      const viewerURL = pageLinks.get(anchor.getAttribute("href") ?? "");
+      if (!viewerURL || !isAllowedTopNavigationUrl(viewerURL, source)) {
+        continue;
+      }
+      anchor.setAttribute("href", viewerURL);
+      pageViewerUrls.add(viewerURL);
+    }
+
+    applyPreviewLinkTargets(sanitized, source, pageViewerUrls);
+
+    return { srcdoc: wrapPreviewDocument(sanitized) };
   } finally {
     DOMPurify.removeHook("uponSanitizeAttribute", blockUnsafeUriAttributes);
   }

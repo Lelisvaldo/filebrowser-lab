@@ -238,22 +238,22 @@ export default {
   watch: {
     searchPath() {
       if (!this.isInitializing) {
-        this.updateUrl();
+        void this.updateUrl();
       }
     },
     selectedSource() {
       if (!this.isInitializing) {
-        this.updateUrl();
+        void this.updateUrl();
       }
     },
     largerThanValue() {
       if (!this.isInitializing) {
-        this.updateUrl();
+        void this.updateUrl();
       }
     },
     includeFoldersValue() {
       if (!this.isInitializing) {
-        this.updateUrl();
+        void this.updateUrl();
       }
     },
     // Watch route query params in case URL changes externally
@@ -348,51 +348,50 @@ export default {
         this.includeFoldersValue = this.includeFolders;
       }
     },
-    updateUrl() {
+    async updateUrl() {
       if (!this.$route.path.startsWith('/tools/sizeViewer')) return;
       // Use nextTick to avoid triggering updates during component lifecycle
-      this.$nextTick(() => {
-        // Update URL query parameters to reflect current state
-        // This ensures refreshing the page will restore the same configuration
-        const query = {};
+      await this.$nextTick();
+      // Update URL query parameters to reflect current state
+      // This ensures refreshing the page will restore the same configuration
+      const query = {};
 
-        // Include path if it's not the default "/"
-        if (this.searchPath && this.searchPath !== "/") {
-          query.path = this.searchPath;
-        }
+      // Include path if it's not the default "/"
+      if (this.searchPath && this.searchPath !== "/") {
+        query.path = this.searchPath;
+      }
 
-        // Include source if set
-        if (this.selectedSource) {
-          query.source = this.selectedSource;
-        }
+      // Include source if set
+      if (this.selectedSource) {
+        query.source = this.selectedSource;
+      }
 
-        // Include largerThan if not the default value of 100
-        if (this.largerThanValue !== 100) {
-          query.largerThan = String(this.largerThanValue);
-        }
+      // Include largerThan if not the default value of 100
+      if (this.largerThanValue !== 100) {
+        query.largerThan = String(this.largerThanValue);
+      }
 
-        // Include includeFolders if true
-        if (this.includeFoldersValue) {
-          query.includeFolders = 'true';
-        }
+      // Include includeFolders if true
+      if (this.includeFoldersValue) {
+        query.includeFolders = 'true';
+      }
 
-        // Build query string for comparison
-        const newQueryString = new URLSearchParams(query).toString();
-        const currentQuery = this.$route.query || {};
-        const filteredEntries = Object.entries(currentQuery)
-          .filter(([_, value]) => value !== null && value !== undefined)
-          .map(([key, value]) => [key, String(value)]);
-        const currentQueryString = new URLSearchParams(Object.fromEntries(filteredEntries)).toString();
+      // Build query string for comparison
+      const newQueryString = new URLSearchParams(query).toString();
+      const currentQuery = this.$route.query || {};
+      const filteredEntries = Object.entries(currentQuery)
+        .filter(([_, value]) => value !== null && value !== undefined)
+        .map(([key, value]) => [key, String(value)]);
+      const currentQueryString = new URLSearchParams(Object.fromEntries(filteredEntries)).toString();
 
-        if (newQueryString !== currentQueryString) {
-          this.$router.replace({
-            path: this.$route.path,
-            query: Object.keys(query).length > 0 ? query : undefined,
-          }).catch(() => {
-            // Ignore navigation errors (e.g., if navigating to same route)
-          });
-        }
-      });
+      if (newQueryString !== currentQueryString) {
+        this.$router.replace({
+          path: this.$route.path,
+          query: Object.keys(query).length > 0 ? query : undefined,
+        }).catch(() => {
+          // Ignore navigation errors (e.g., if navigating to same route)
+        });
+      }
     },
     isSmallItem(item) {
       // Calculate if item is too small to display text
@@ -456,7 +455,7 @@ export default {
         const rowWidth = total / height;
         let y = container.y;
 
-        row.forEach(item => {
+        for (const item of row) {
           const itemHeight = item.value / rowWidth;
           rects.push({
             item: item.item,
@@ -466,13 +465,13 @@ export default {
             height: itemHeight
           });
           y += itemHeight;
-        });
+        }
       } else {
         // Vertical layout
         const rowHeight = total / width;
         let x = container.x;
 
-        row.forEach(item => {
+        for (const item of row) {
           const itemWidth = item.value / rowHeight;
           rects.push({
             item: item.item,
@@ -482,7 +481,7 @@ export default {
             height: rowHeight
           });
           x += itemWidth;
-        });
+        }
       }
     },
     cutArea(row, container) {
@@ -597,10 +596,10 @@ export default {
       if (event?.preventDefault) {
         event.preventDefault();
       }
-      
+
       // Expand the item (sticky)
       this.expandedItem = item;
-      
+
       // Build selected item object similar to ListingItem.vue
       const fullPath = this.getFullPath(item.path);
       const selectedItem = {
@@ -610,14 +609,15 @@ export default {
         type: item.type,
         size: item.size,
         modified: item.modified,
+        created: item.created,
         path: fullPath,
         url: fullPath,
         index: 0,
       };
-      
+
       mutations.resetSelected();
       mutations.addSelected(selectedItem);
-      
+
       mutations.showPrompt({
         name: "ContextMenu",
         props: {
@@ -681,7 +681,7 @@ export default {
     onItemHover(event, item) {
       this.tooltipMouseX = event.clientX;
       this.tooltipMouseY = event.clientY;
-      
+
       this.tooltipHoverTimer = setTimeout(() => {
         const displayPath = this.getDisplayPath(item.path);
         const size = this.humanSize(item.size);
@@ -736,12 +736,12 @@ export default {
 }
 
 .error-message {
-  background: #fee;
-  color: #c33;
+  background: color-mix(in srgb, var(--red), transparent 90%);
+  color: var(--icon-red);
   padding: 1rem;
   border-radius: 4px;
   margin-bottom: 1rem;
-  border: 1px solid #fcc;
+  border: 1px solid color-mix(in srgb, var(--red), transparent 60%);
 }
 
 .stats {
@@ -767,11 +767,8 @@ export default {
 /* Overlay that blocks interaction with other items */
 .treemap-overlay {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  inset: 0;
+  background: var(--overlay);
   z-index: 50;
   cursor: pointer;
 }
@@ -800,9 +797,9 @@ export default {
 }
 
 .treemap-item {
-  border: 1px solid rgba(0, 0, 0, 0.1);
+  border: 1px solid rgb(0 0 0 / 10%);
   cursor: pointer;
-  transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1), z-index 0s;
+  transition: left 0.4s cubic-bezier(0.4, 0, 0.2, 1), top 0.4s cubic-bezier(0.4, 0, 0.2, 1), width 0.4s cubic-bezier(0.4, 0, 0.2, 1), height 0.4s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.4s cubic-bezier(0.4, 0, 0.2, 1), filter 0.4s cubic-bezier(0.4, 0, 0.2, 1);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -829,8 +826,8 @@ export default {
   height: 50% !important;
   left: 25% !important;
   top: 25% !important;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.7);
-  border: 2px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 8px 32px rgb(0 0 0 / 70%);
+  border: 2px solid rgb(255 255 255 / 90%);
   pointer-events: auto;
 }
 
@@ -838,7 +835,7 @@ export default {
   text-align: center;
   color: white;
   font-weight: 500;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+  text-shadow: 1px 1px 2px rgb(0 0 0 / 50%);
   width: 100%;
   padding: 0.5rem;
   overflow: hidden;
@@ -880,10 +877,7 @@ export default {
 /* Expanded hover content */
 .item-expanded {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   padding: 0.75rem;
   display: flex;
   flex-direction: column;
@@ -917,68 +911,64 @@ export default {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: white;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
+  text-shadow: 1px 1px 2px rgb(0 0 0 / 50%);
 }
 
 .field-value {
   font-size: 0.8rem;
   color: white;
   font-weight: 500;
-  text-shadow: 1px 1px 2px rgba(0, 0, 0, 0.5);
-  word-break: break-word;
+  text-shadow: 1px 1px 2px rgb(0 0 0 / 50%);
   overflow-wrap: break-word;
   max-height: 3em;
   overflow: hidden;
   text-overflow: ellipsis;
   display: -webkit-box;
   line-clamp: 2;
-  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
 
 .expanded-field:first-child .field-value {
   max-height: 1.5em;
   line-clamp: 1;
-  -webkit-line-clamp: 1;
 }
 
 .expanded-field:nth-child(2) .field-value {
   max-height: 4em;
   line-clamp: 3;
-  -webkit-line-clamp: 3;
 }
 
 /* Type colors - solid colors for utilitarian look */
 .type-video {
-  background: #667eea;
+  background: var(--blue)
 }
 
 .type-image {
-  background: #f5576c;
+  background: var(--icon-coral);
 }
 
 .type-audio {
-  background: #4facfe;
+  background: var(--icon-plum)
 }
 
 .type-archive {
-  background: #ffa726;
+  background: var(--icon-tan)
 }
 
 .type-document {
-  background: #26a69a;
+  background: indigo;
 }
 
 .type-binary {
-  background: #676767;
+  background: var(--divider);
 }
 
 .type-directory {
-  background: #9575cd;
+  background: var(--primaryColor)
 }
 
 .type-other {
-  background: #78909c;
+  background: var(--light-gray);
 }
 
 .legend {
@@ -998,7 +988,7 @@ export default {
   width: 20px;
   height: 20px;
   border-radius: 3px;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
 }
 
 .empty-state {
@@ -1025,46 +1015,38 @@ export default {
   from {
     transform: rotate(0deg);
   }
-
   to {
     transform: rotate(360deg);
   }
 }
 
 /* Responsive adjustments */
-@media (max-width: 768px) {
+@media (width <= 768px) {
   .size-viewer {
     padding: 1rem;
   }
-
   .treemap {
     height: 400px;
   }
-
   .item-path {
     font-size: 0.7rem;
   }
-
   .item-size {
     font-size: 0.65rem;
   }
-
   .stats {
     flex-direction: column;
     gap: 0.5rem;
   }
-
   .treemap-item.expanded {
     width: 50% !important;
     height: 50% !important;
     left: 25% !important;
     top: 25% !important;
   }
-
   .field-label {
     font-size: 0.6rem;
   }
-
   .field-value {
     font-size: 0.75rem;
   }

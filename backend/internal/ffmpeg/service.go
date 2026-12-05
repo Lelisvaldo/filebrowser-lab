@@ -10,6 +10,7 @@ import (
 	goffmpeg "github.com/gtsteffaniak/go-ffmpeg"
 	"github.com/gtsteffaniak/go-ffmpeg/capabilities"
 	"github.com/gtsteffaniak/go-ffmpeg/ops"
+	"github.com/gtsteffaniak/go-ffmpeg/probe"
 	"github.com/gtsteffaniak/go-logger/logger"
 )
 
@@ -27,7 +28,8 @@ var global *Service
 // InitOptions configures startup initialization.
 type InitOptions struct {
 	FFmpegPath           string
-	MaxConcurrent        int
+	MaxConcurrent        int // deprecated: use Concurrency
+	Concurrency          goffmpeg.Concurrency
 	CacheDir             string
 	SkipHWTests          bool
 	HardwareAcceleration bool
@@ -35,9 +37,6 @@ type InitOptions struct {
 
 // Initialize creates the global ffmpeg service and runs capability detection.
 func Initialize(ctx context.Context, opts InitOptions) error {
-	if opts.MaxConcurrent < 1 {
-		opts.MaxConcurrent = 4
-	}
 	if opts.CacheDir == "" {
 		opts.CacheDir = os.TempDir()
 	}
@@ -46,12 +45,20 @@ func Initialize(ctx context.Context, opts InitOptions) error {
 		logger.Info("Detecting ffmpeg hardware codec support...")
 	}
 
-	svc, err := goffmpeg.New(ctx, goffmpeg.Config{
+	cfg := goffmpeg.Config{
 		FFmpegPath:    opts.FFmpegPath,
-		MaxConcurrent: opts.MaxConcurrent,
+		Concurrency:   opts.Concurrency,
 		Logger:        goffmpeg.NopLogger(),
 		SkipHWTests:   opts.SkipHWTests,
-	})
+	}
+	if opts.Concurrency.MaxProbe == 0 && opts.Concurrency.MaxDecode == 0 && opts.Concurrency.MaxEncode == 0 {
+		if opts.MaxConcurrent < 1 {
+			opts.MaxConcurrent = 4
+		}
+		cfg.MaxConcurrent = opts.MaxConcurrent
+	}
+
+	svc, err := goffmpeg.New(ctx, cfg)
 	if err != nil {
 		global = nil
 		return err
@@ -107,20 +114,42 @@ func (s *Service) Release() {
 }
 
 // VideoPreview extracts a JPEG preview frame to w.
-func (s *Service) VideoPreview(ctx context.Context, w io.Writer, videoPath string, percentageSeek int) error {
+// go-ffmpeg Service methods acquire concurrency slots automatically; do not Acquire before calling.
+func (s *Service) VideoPreview(ctx context.Context, w io.Writer, opts ops.PreviewOptions) error {
 	if s == nil || s.inner == nil {
 		return fmt.Errorf("ffmpeg service not available")
 	}
-	if err := s.Acquire(ctx); err != nil {
-		return err
-	}
-	defer s.Release()
+	return s.inner.CaptureFrame(ctx, w, previewOptionsToFrame(opts))
+}
 
-	return s.inner.VideoPreview(ctx, w, ops.PreviewOptions{
-		Input:       videoPath,
-		SeekPercent: float64(percentageSeek),
-		Quality:     10,
-	})
+func previewOptionsToFrame(opts ops.PreviewOptions) ops.FrameOptions {
+	var at ops.FramePosition
+	if opts.SeekSec > 0 {
+		at = ops.AtSec(opts.SeekSec)
+	} else {
+		pct := opts.SeekPercent
+		if pct <= 0 || pct > 100 {
+			pct = 10
+		}
+		at = ops.AtPercent(pct)
+	}
+	q := opts.Quality
+	if q == 0 {
+		q = ops.LegacyPreviewDefaultQuality
+	}
+	return ops.FrameOptions{
+		Input:       ops.InputSource{URL: opts.Input, StreamType: probe.StreamFile},
+		At:          at,
+		DurationSec: opts.DurationSec,
+		Width:       opts.Width,
+		Height:      opts.Height,
+		ScaleMode:   opts.ScaleMode,
+		Quality:     q,
+		Timeout:     opts.Timeout,
+		LightProbe:  opts.LightProbe,
+		Accuracy:    opts.Accuracy,
+		Format:      ops.FrameJPEG,
+	}
 }
 
 // ExtractSubtitle returns embedded subtitle content as WebVTT.
@@ -137,11 +166,6 @@ func (s *Service) ExtractSubtitle(ctx context.Context, videoPath string, streamI
 	if content, ok := SubtitleContentCache.Get(cacheKey); ok {
 		return content, nil
 	}
-
-	if err = s.Acquire(ctx); err != nil {
-		return "", err
-	}
-	defer s.Release()
 
 	content, err := s.inner.ExtractSubtitle(ctx, videoPath, streamIndex)
 	if err != nil {

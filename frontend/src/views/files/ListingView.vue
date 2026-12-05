@@ -17,7 +17,7 @@
         [listingViewMode]: true,
         dropping: isDragging,
         'rectangle-selecting': isRectangleSelecting,
-        'font-size-large': numDirs + numFiles + numPinned === 0 
+        'font-size-large': numDirs + numFiles + numPinned === 0
       }"
       :style="itemStyles"
       class="listing-items"
@@ -59,22 +59,25 @@
       <template v-else>
         <!-- Pinned Items Section -->
         <div v-if="numPinned > 0">
-          <h2 :class="{'dark-mode': isDarkMode}">{{ pinnedHeaderText }}</h2>
+          <h2>{{ pinnedHeaderText }}</h2>
         </div>
         <div
           v-if="numPinned > 0"
           class="pinned-items"
+          role="group"
           aria-label="Pinned Items"
-          :class="{ lastGroup: numDirs === 0 && numFiles === 0 }"
+          :class="{ lastGroup: numDirs === 0 && numFiles === 0, firstGroup: true }"
         >
           <item
-            v-for="item in pinnedItems"
+            v-for="(item, idx) in pinnedItems"
             :key="base64(`pinned-${item.path || item.name}`)"
+            :class="{ 'zebra-row': idx % 2 === 1 }"
             v-bind:index="item.index"
             v-bind:name="item.name"
-            v-bind:isDir="item.type == 'directory'"
+            v-bind:isDir="item.type === 'directory'"
             v-bind:source="req.source"
             v-bind:modified="item.modified"
+            v-bind:created="item.created"
             v-bind:type="item.type"
             v-bind:size="item.size"
             v-bind:path="item.path"
@@ -91,22 +94,25 @@
 
         <!-- Directories Section -->
         <div v-if="numDirs > 0">
-          <h2 :class="{'dark-mode': isDarkMode}">{{ $t("general.folders") }}</h2>
+          <h2>{{ $t("general.folders") }}</h2>
         </div>
         <div
           v-if="numDirs > 0"
           class="folder-items"
+          role="group"
           aria-label="Folder Items"
-          :class="{ lastGroup: numFiles === 0 }"
+          :class="{ lastGroup: numFiles === 0, firstGroup: numPinned === 0 }"
         >
           <item
-            v-for="item in dirs"
+            v-for="(item, idx) in dirs"
             :key="base64(item.name)"
+            :class="{ 'zebra-row': (numPinned + idx) % 2 === 1 }"
             v-bind:index="item.index"
             v-bind:name="item.name"
             v-bind:isDir="item.type === 'directory'"
             v-bind:source="req.source"
             v-bind:modified="item.modified"
+            v-bind:created="item.created"
             v-bind:type="item.type"
             v-bind:size="item.size"
             v-bind:path="item.path"
@@ -122,21 +128,24 @@
 
         <!-- Files Section -->
         <div v-if="numFiles > 0">
-          <h2 :class="{'dark-mode': isDarkMode}">{{ $t("general.files") }}</h2>
+          <h2>{{ $t("general.files") }}</h2>
         </div>
         <div
           v-if="numFiles > 0"
           class="file-items"
-          :class="{ lastGroup: numFiles > 0 }"
+          :class="{ lastGroup: numFiles > 0, firstGroup: numPinned === 0 && numDirs === 0 }"
+          role="group"
           aria-label="File Items"
         >
           <item
-            v-for="item in files"
+            v-for="(item, idx) in files"
             :key="base64(item.name)"
+            :class="{ 'zebra-row': (numPinned + numDirs + idx) % 2 === 1 }"
             v-bind:index="item.index"
             v-bind:name="item.name"
             v-bind:isDir="item.type === 'directory'"
             v-bind:modified="item.modified"
+            v-bind:created="item.created"
             v-bind:source="req.source"
             v-bind:type="item.type"
             v-bind:size="item.size"
@@ -194,6 +203,7 @@ import {
   processTypeAheadKey,
   resetTypeAheadSession,
 } from "@/utils/listingTypeAhead.js";
+import { notifyMoveCopyFailure } from "@/utils/appNotifications";
 
 export default {
   name: "listingView",
@@ -236,13 +246,13 @@ export default {
       // Find the first item near the top of the viewport
       let topItem = null;
       let minTop = Infinity;
-      itemNodes.forEach((el) => {
+      for (const el of itemNodes) {
         const rect = el.getBoundingClientRect();
         if (rect.top >= 0 && rect.top < minTop) {
           minTop = rect.top;
           topItem = el;
         }
-      });
+      }
 
       // Decide category by checking which section is above
       let letter = "A";
@@ -263,7 +273,7 @@ export default {
         category = "pinned";
         const firstPinned = this.pinnedItems[0];
         letter = firstPinned?.name?.[0]?.toUpperCase();
-      } 
+      }
       else if (this.numFiles > 0) {
         const fileSection = this.$el.querySelector(".file-items");
         const fileTop = fileSection?.getBoundingClientRect().top ?? 0;
@@ -332,9 +342,6 @@ export default {
     },
     gallerySize() {
       return state.user.gallerySize;
-    },
-    isDarkMode() {
-      return getters.isDarkMode();
     },
     ascOrdered() {
       return getters.sorting().asc;
@@ -416,13 +423,12 @@ export default {
       // Dynamic padding-top: applied to the entire container (loading spinner + listing items)
       const isEmpty = this.numDirs + this.numFiles + this.numPinned === 0;
       const isRootPath = state.req.path === '/' || !state.req.path;
-
       if (isEmpty) {
         return { 'padding-top': '4.1em' }; // Empty - no files or folders
       } else if (isRootPath) {
-        return { 'padding-top': '4.25em' }; // Root - no breadcrumbs showing
+        return { 'padding-top': '4.29em' }; // Root - no breadcrumbs showing
       } else {
-        return { 'padding-top': '7.28em' }; // Non-root - breadcrumbs + listing header
+        return { 'padding-top': '7.51em' }; // Non-root - breadcrumbs + listing header
       }
     },
     itemStyles() {
@@ -512,11 +518,11 @@ export default {
     }
 
     // if safari , make sure click and hold opens context menu, but not for any other browser
-    if (this.permissions?.modify || getters.isShare()) {
-      this.$el.addEventListener("dragenter", this.dragEnter);
-      this.$el.addEventListener("dragleave", this.dragLeave);
-      this.$el.addEventListener("drop", this.drop);
-    }
+    // Always listen: dragEnter and drop check create on the current source on every event. Deciding
+    // here, once, left no drop target after navigating from a source the user cannot write to.
+    this.$el.addEventListener("dragenter", this.dragEnter);
+    this.$el.addEventListener("dragleave", this.dragLeave);
+    this.$el.addEventListener("drop", this.drop);
   },
   beforeUnmount() {
     resetTypeAheadSession();
@@ -550,20 +556,18 @@ export default {
     }
 
     // Also clean up drag/drop listeners on the component's root element
-    if (state.user && this.permissions?.modify || getters.isShare()) {
-      this.$el.removeEventListener("dragenter", this.dragEnter);
-      this.$el.removeEventListener("dragleave", this.dragLeave);
-      this.$el.removeEventListener("drop", this.drop);
-    }
+    this.$el.removeEventListener("dragenter", this.dragEnter);
+    this.$el.removeEventListener("dragleave", this.dragLeave);
+    this.$el.removeEventListener("drop", this.drop);
   },
   methods: {
     handleGlobalDragEnd() {
       // Reset drag state for all items (replaces per-item dragend listeners)
       const items = this.$el?.querySelectorAll('.listing-item.drag-hover, .listing-item.half-selected');
       if (items) {
-        items.forEach(el => {
+        for (const el of items) {
           el.classList.remove('drag-hover', 'half-selected');
-        });
+        }
       }
       this.dragTargets.clear();
     },
@@ -624,6 +628,7 @@ export default {
           type: item.type,
           size: item.size,
           modified: item.modified,
+          created: item.created,
           hasPreview: item.hasPreview,
           previewUrl: previewUrl,
         });
@@ -717,7 +722,7 @@ export default {
       }
 
       // But for gallery, normal, icons views, we need to find the closest item
-      // because the rows aren't always consistent (some have 1 item, others 5, etc) 
+      // because the rows aren't always consistent (some have 1 item, others 5, etc)
       // which caused "random jumps"
       const selectedItem = this.$el.querySelector(`.listing-item[data-index="${selectedIndex}"]`);
       if (!selectedItem) return;
@@ -816,8 +821,6 @@ export default {
 
       switch (shortcut) {
         case "Alt+ArrowUp":
-          event.preventDefault();
-          // fall through
         case "Backspace": {
           event.preventDefault();
           // get current path and its parent
@@ -833,8 +836,6 @@ export default {
         }
 
         case "Alt+ArrowDown":
-          event.preventDefault();
-          // fall through
         case "Enter": {
           event.preventDefault();
           if (this.selectedCount === 1) {
@@ -1032,6 +1033,19 @@ export default {
         return;
       }
 
+      const operation = this.clipboard.key === "x" ? "move" : "copy";
+      // Pasting writes into the current source; a cut also removes the items from where they were cut,
+      // and a share refuses any change unless it allows modify.
+      const canPaste =
+        getters.sourcePermissions().create &&
+        this.clipboard.items.every((item) => {
+          const origin = getters.sourcePermissions(item.fromSource);
+          return operation === "move" || getters.isShare() ? origin.modify : origin.download;
+        });
+      if (!canPaste) {
+        return;
+      }
+
       // Construct destination path properly (without URL prefix)
       const destPath = state.req.path.endsWith('/') ? state.req.path : `${state.req.path}/`;
 
@@ -1042,8 +1056,6 @@ export default {
         toSource: state.req.source,
         name: item.name,
       }));
-
-      const operation = this.clipboard.key === "x" ? "move" : "copy";
 
       // Show confirmation prompt first
       mutations.showPrompt({
@@ -1068,7 +1080,7 @@ export default {
                   mutations.setReload(true);
                   resolve();
                 } catch (error) {
-                  console.error("Error moving/copying items:", error);
+                  notifyMoveCopyFailure(error);
                   reject(error);
                 }
               };
@@ -1109,6 +1121,7 @@ export default {
         "application/x-filebrowser-internal-drag"
       );
       if (isInternal) return;
+      if (!getters.sourcePermissions().create) return;
 
       if (!this.$el.contains(event.relatedTarget)) {
         this.dragTargets.add(this.$el);
@@ -1130,8 +1143,12 @@ export default {
     },
     async drop(event) {
       event.preventDefault();
-      if (getters.isShare() && !state.shareInfo.allowCreate) {
-        return
+      // The drop listeners are always attached, so this is the gate: the source may be one the user
+      // cannot write to, or may have turned out read-only since dragEnter when its info arrived.
+      // Covers shares too (create = allowCreate). Clear the drop indicator dragEnter may have shown.
+      if (!getters.sourcePermissions().create) {
+        this.dragTargets.clear();
+        return;
       }
       const isInternal = Array.from(event.dataTransfer.types).includes(
         "application/x-filebrowser-internal-drag"
@@ -1167,7 +1184,7 @@ export default {
       if (getters.currentPromptName() === "ContextMenu") {
         return;
       }
-      
+
       mutations.showPrompt({
         name: "ContextMenu",
         props: {
@@ -1353,7 +1370,7 @@ export default {
       // Get all item elements - use querySelectorAll with specific selector for better performance
       const itemElements = this.$el.querySelectorAll('.listing-item[data-index]');
 
-      itemElements.forEach((element) => {
+      for (const element of itemElements) {
         const elementRect = element.getBoundingClientRect();
 
         // Convert element position to be relative to listing view, this allows selection while scrolling
@@ -1376,25 +1393,25 @@ export default {
             rectangleSelectedIndexes.push(index);
           }
         }
-      });
+      }
 
       // Batch DOM updates to minimize reflows
       if (isAdditive) {
         // only add more items to the current selection without reset selection
         const newSelection = [...state.selected];
-        rectangleSelectedIndexes.forEach(index => {
+        for (const index of rectangleSelectedIndexes) {
           if (!newSelection.includes(index)) {
             newSelection.push(index);
           }
-        });
+        }
 
         mutations.resetSelected();
-        newSelection.forEach(index => { mutations.addSelected(index); });
+        for (const index of newSelection) { mutations.addSelected(index); }
       } else {
         // Select only the items in the rectangle and reset initial selection
         // PS: If you don't want that just hold ctrl, the selection will not be reset, allowing multi select.
         mutations.resetSelected();
-        rectangleSelectedIndexes.forEach(index => { mutations.addSelected(index); });
+        for (const index of rectangleSelectedIndexes) { mutations.addSelected(index); }
       }
     },
     handleDoubleClick(event) {
@@ -1418,6 +1435,7 @@ export default {
 .add-padding {
   padding-left: 0.5em;
 }
+
 .font-size-large h2 {
   font-size: 2em !important;
 }
@@ -1438,7 +1456,7 @@ export default {
   font-size: 1rem;
 }
 
-.folder-items a {
+.listing-items:not(.list, .compact) .folder-items a {
   border-width: var(--borderWidth);
   border-style: solid;
 }
@@ -1454,10 +1472,10 @@ export default {
   position: absolute;
   border: 2px solid var(--primaryColor);
   background-color: color-mix(in srgb, var(--primaryColor) 25%, transparent);
-  border-radius: 8px;
+  border-radius: var(--borderRadius);
   pointer-events: none;
   z-index: 10;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 15%);
 }
 
 .rectangle-selecting {
@@ -1472,12 +1490,12 @@ export default {
 .drop-indicator {
   position: absolute;
   inset: 0;
-  bottom: 1.75em;
+  bottom: 2.5em;
   z-index: 50;
   border: 0.2em dashed var(--primaryColor);
-  background: rgba(0, 0, 0, 0.3);
+  background: rgb(0 0 0 / 30%);
   backdrop-filter: blur(2px);
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   display: flex;
   align-items: center;
   justify-content: center;

@@ -1,12 +1,14 @@
 package indexing
 
 import (
+	stderrors "errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/gtsteffaniak/filebrowser/backend/internal/adapters/fs/fileutils"
@@ -22,8 +24,9 @@ import (
 )
 
 var (
-	RealPathCache = cache.NewCache[string](48*time.Hour, 72*time.Hour)
-	IsDirCache    = cache.NewCache[bool](48*time.Hour, 72*time.Hour)
+	RealPathCache      = cache.NewCache[string](48*time.Hour, 72*time.Hour)
+	IsDirCache         = cache.NewCache[bool](48*time.Hour, 72*time.Hour)
+	realPathGeneration atomic.Uint64
 )
 
 // getDiskUsage returns the actual disk space used by a file in bytes
@@ -102,11 +105,12 @@ type Stats struct {
 // reduced index is json exposed to the client
 type ReducedIndex struct {
 	Stats
-	IdxName  string         `json:"name"`
-	ReadOnly bool           `json:"readOnly"`
-	Private  bool           `json:"private"`
-	Status   IndexStatus    `json:"status"`
-	Scanners []*ScannerInfo `json:"scanners,omitempty"`
+	IdxName          string         `json:"name"`
+	ReadOnly         bool           `json:"readOnly"`
+	Private          bool           `json:"private"`
+	IndexingDisabled bool           `json:"indexingDisabled,omitempty"`
+	Status           IndexStatus    `json:"status"`
+	Scanners         []*ScannerInfo `json:"scanners,omitempty"`
 }
 
 type Index struct {
@@ -117,13 +121,12 @@ type Index struct {
 	previousNumFiles  uint64              // Track previous NumFiles to use when scan in progress (computed value is 0)
 	scanners          map[string]*Scanner // path -> scanner
 	mock              bool
+	bgWork            pathCoalescer // per-path background persistence and refreshes
 	mu                sync.RWMutex
 	activeScannerPath string
 	schedulerStop     chan struct{}
 	schedulerStopOnce sync.Once
 	schedulerBatch    int // >0: serial pass in progress; suppresses PostScan inside executeScan
-	// Adaptive scheduler: run one serial scan on process start (then normal slot cadence).
-	schedulerStartupPassPending bool
 	// In-memory folder size tracking (not stored in SQLite)
 	folderSizes         map[string]uint64   // path -> size (in-memory only, calculated from children)
 	folderSizesUnsynced map[string]struct{} // Tracks which folder sizes have changed since last DB sync
@@ -137,6 +140,9 @@ type Index struct {
 	// Adaptive scheduler: shared slot map (UTC unix seconds -> scanners).
 	scheduleSlotsMu sync.Mutex
 	scheduleSlots   map[int64][]*Scanner
+	// startupScanPending requests one bounded serial scan pass on startup when the
+	// persisted folder-size map could not be restored (quick scans would be blind).
+	startupScanPending bool
 }
 
 var (
@@ -605,6 +611,7 @@ func (idx *Index) getFileInfoFromContext(ctx *PathContext, isIndexable bool) (*i
 		ItemInfo: iteminfo.ItemInfo{
 			Name:    ctx.BaseName,
 			Size:    size,
+			Created: getCreatedTime(ctx.FileInfo, ctx.RealPath),
 			ModTime: ctx.FileInfo.ModTime(),
 			Hidden:  ctx.IsHidden,
 		},
@@ -635,7 +642,41 @@ func (idx *Index) getDirInfoFromContext(ctx *PathContext, isViewable, isIndexabl
 		HideFileExt:       req.HideFileExt,
 	}
 
-	return idx.GetDirInfoCore(dir, ctx.FileInfo, ctx.IndexPath, opts, nil)
+	dirFileInfo, indexableInfo, err := idx.GetDirInfoCore(dir, ctx.FileInfo, ctx.IndexPath, opts, nil)
+	if err != nil {
+		return nil, err
+	}
+	// Persist index rows and folder sizes in the background so API listing
+	// latency stays independent of index DB write throughput. Coalesced per path so a slow
+	// DB cannot accumulate one goroutine per request.
+	indexPath := ctx.IndexPath
+	idx.bgWork.submit("persist|"+indexPath, func() {
+		idx.persistDirectoryListing(indexPath, indexableInfo, opts)
+	})
+	return dirFileInfo, nil
+}
+
+// RefreshDirectoryAsync runs RefreshDirectory(indexPath, false) in the background, coalesced
+// per path: while a refresh for indexPath runs, further requests queue at most one more
+// refresh instead of starting parallel directory reads and index DB writes.
+func (idx *Index) RefreshDirectoryAsync(indexPath string) {
+	idx.bgWork.submit("refresh|"+indexPath, func() {
+		if err := idx.RefreshDirectory(indexPath, false); err != nil {
+			logger.Debugf("Failed to refresh directory for folder size update: %v", err)
+		}
+	})
+}
+
+// persistDirectoryListing updates index rows and the in-memory folder size from
+// an already-built directory listing, avoiding the second directory walk that
+// RefreshDirectory performs. Listings without extended attributes carry
+// placeholder preview values and must not overwrite index rows.
+func (idx *Index) persistDirectoryListing(indexPath string, indexableInfo *iteminfo.FileInfo, opts Options) {
+	if indexableInfo == nil || opts.SkipExtendedAttrs || opts.IsRoutineScan || idx.db == nil {
+		return
+	}
+	idx.UpdateMetadata(indexableInfo, nil, true)
+	idx.updateFolderSizeDelta(indexPath, uint64(indexableInfo.Size))
 }
 
 // getBasicDirInfo returns just directory metadata without children
@@ -646,6 +687,7 @@ func (idx *Index) getBasicDirInfo(ctx *PathContext) *iteminfo.FileInfo {
 			Name:    ctx.BaseName,
 			Type:    "directory",
 			Size:    0,
+			Created: getCreatedTime(ctx.FileInfo, ctx.RealPath),
 			ModTime: ctx.FileInfo.ModTime(),
 			Hidden:  ctx.IsHidden,
 		},
@@ -686,8 +728,14 @@ func (idx *Index) indexDirectory(indexPath string, opts Options, scanner *Scanne
 	idx.UpdateMetadata(dirFileInfo, scanner, !opts.Recursive)
 
 	// Always store the calculated directory size in the in-memory map
-	// This ensures parent directories are updated after copy/move operations
-	idx.SetFolderSize(indexPath, uint64(dirFileInfo.Size))
+	// This ensures parent directories are updated after copy/move operations.
+	// API-driven refreshes (no scanner) also propagate the delta to ancestors so
+	// parent folder sizes reflect changes below the refreshed directory.
+	if scanner == nil {
+		idx.updateFolderSizeDelta(indexPath, uint64(dirFileInfo.Size))
+	} else {
+		idx.SetFolderSize(indexPath, uint64(dirFileInfo.Size))
+	}
 
 	return dirFileInfo.Size, dirFileInfo.HasPreview, nil
 }
@@ -742,6 +790,7 @@ func (idx *Index) GetFsInfoCore(indexPath string, opts Options) (*iteminfo.FileI
 			ItemInfo: iteminfo.ItemInfo{
 				Name:    baseName,
 				Size:    int64(realSize),
+				Created: getCreatedTime(dirInfo, realPath),
 				ModTime: dirInfo.ModTime(),
 			},
 		}
@@ -754,7 +803,7 @@ func (idx *Index) GetFsInfoCore(indexPath string, opts Options) (*iteminfo.FileI
 	}
 
 	// Handle directory case
-	response, err := idx.GetDirInfoCore(dir, dirInfo, indexPath, opts, nil)
+	response, _, err := idx.GetDirInfoCore(dir, dirInfo, indexPath, opts, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -802,15 +851,25 @@ func (idx *Index) GetFsInfoViewableOnly(adjustedPath string, followSymlinks bool
 // fetchExtendedAttributes loads indexed subfolder has_preview for the current directory from GetMetadataInfo (database).
 // The listed directory's own HasPreview is derived only in GetDirInfoCore from children (never from a stale parent DB row).
 func (idx *Index) fetchExtendedAttributes(indexPath string, opts Options) map[string]bool {
+	subdirHasPreviewMap, _ := idx.fetchDirectoryCache(indexPath, opts)
+	return subdirHasPreviewMap
+}
+
+// fetchDirectoryCache loads the indexed directory row with all direct children in
+// a single GetMetadataInfo query and returns both the subfolder has_preview map
+// and a per-name cache of indexed file metadata. The file cache lets
+// processFileItem reuse type/preview fields for unchanged entries instead of
+// re-opening every file on each listing.
+func (idx *Index) fetchDirectoryCache(indexPath string, opts Options) (map[string]bool, map[string]*iteminfo.ItemInfo) {
 	subdirHasPreviewMap := make(map[string]bool)
 
 	if opts.SkipExtendedAttrs || opts.Recursive {
-		return subdirHasPreviewMap
+		return subdirHasPreviewMap, nil
 	}
 
 	realDirInfo, exists := idx.GetMetadataInfo(indexPath, true, false)
 	if !exists {
-		return subdirHasPreviewMap
+		return subdirHasPreviewMap, nil
 	}
 
 	for _, folder := range realDirInfo.Folders {
@@ -818,7 +877,16 @@ func (idx *Index) fetchExtendedAttributes(indexPath string, opts Options) map[st
 		subdirHasPreviewMap[key] = folder.HasPreview
 	}
 
-	return subdirHasPreviewMap
+	var cachedFiles map[string]*iteminfo.ItemInfo
+	if len(realDirInfo.Files) > 0 {
+		cachedFiles = make(map[string]*iteminfo.ItemInfo, len(realDirInfo.Files))
+		for i := range realDirInfo.Files {
+			file := &realDirInfo.Files[i]
+			cachedFiles[file.Name] = &file.ItemInfo
+		}
+	}
+
+	return subdirHasPreviewMap, cachedFiles
 }
 
 // processDirectoryItem processes a directory item and returns the itemInfo, size, and whether it should be counted
@@ -837,6 +905,7 @@ func (idx *Index) processDirectoryItem(file os.FileInfo, indexPath string, subdi
 
 	itemInfo := &iteminfo.ItemInfo{
 		Name:    file.Name(),
+		Created: getCreatedTime(file, utils.JoinPathAsUnix(idx.Path, indexPath, file.Name())),
 		ModTime: file.ModTime(),
 		Hidden:  IsHidden(utils.JoinPathAsUnix(idx.Path, indexPath, file.Name())),
 		Type:    "directory",
@@ -873,15 +942,17 @@ func (idx *Index) processDirectoryItem(file os.FileInfo, indexPath string, subdi
 }
 
 // processFileItem processes a file item and returns the itemInfo, size, shouldCount, and whether it bubbles up hasPreview
-func (idx *Index) processFileItem(file os.FileInfo, indexPath string, opts Options, scanner *Scanner) (*iteminfo.ItemInfo, int64, bool, bool) {
+// cachedFiles holds indexed metadata for this directory's children (nil when unavailable); unchanged files
+// reuse their cached type/preview instead of re-opening the file for detection.
+func (idx *Index) processFileItem(file os.FileInfo, indexPath string, opts Options, scanner *Scanner, cachedFiles map[string]*iteminfo.ItemInfo) (*iteminfo.ItemInfo, int64, bool, bool) {
 
 	fullCombined := utils.JoinPathAsUnix(idx.Path, indexPath, file.Name())
 	itemInfo := &iteminfo.ItemInfo{
 		Name:    file.Name(),
+		Created: getCreatedTime(file, fullCombined),
 		ModTime: file.ModTime(),
 		Hidden:  IsHidden(fullCombined),
 	}
-	itemInfo.DetectType(fullCombined, false)
 
 	// For API calls (non-recursive, no scanner), use appropriate size calculation
 	// For scanning (recursive or with scanner), use handleFile for hardlink detection
@@ -895,11 +966,32 @@ func (idx *Index) processFileItem(file os.FileInfo, indexPath string, opts Optio
 	}
 	itemInfo.Size = int64(size)
 
+	// The index row matches only when the file is unchanged (same size and
+	// mtime at index precision) - otherwise detection runs fresh below.
+	var cached *iteminfo.ItemInfo
+	if cachedFiles != nil {
+		if c, ok := cachedFiles[file.Name()]; ok && c.ModTime.Unix() == file.ModTime().Unix() && c.Size == itemInfo.Size {
+			cached = c
+		}
+	}
+	if cached != nil && cached.Type != "" {
+		itemInfo.Type = cached.Type
+	} else {
+		itemInfo.DetectType(fullCombined, false)
+	}
+	if cached != nil && itemInfo.Created == nil && cached.Created != nil {
+		created := *cached.Created
+		itemInfo.Created = &created
+	}
+
 	// Extended attributes for files
 	bubblesUpHasPreview := false
 	if !opts.SkipExtendedAttrs {
 		usedCachedPreview := false
-		if !idx.Config.ResolvedRules.IndexingDisabled && opts.Recursive {
+		if cached != nil {
+			itemInfo.HasPreview = cached.HasPreview
+			usedCachedPreview = true
+		} else if !idx.Config.ResolvedRules.IndexingDisabled && opts.Recursive {
 			simpleType := strings.Split(itemInfo.Type, "/")[0]
 			if simpleType == "audio" {
 				previousInfo, exists := idx.GetReducedMetadata(fullCombined, false)
@@ -920,16 +1012,19 @@ func (idx *Index) processFileItem(file os.FileInfo, indexPath string, opts Optio
 	return itemInfo, itemInfo.Size, shouldCountSize, bubblesUpHasPreview
 }
 
-// GetDirInfoCore is the consolidated implementation for both GetDirInfo and GetDirInfoViewableOnly
-func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath string, opts Options, scanner *Scanner) (*iteminfo.FileInfo, error) {
+// GetDirInfoCore is the consolidated implementation for both GetDirInfo and GetDirInfoViewableOnly.
+// It returns the display listing plus, for non-recursive viewable listings, a second listing holding
+// only the items indexing would persist (non-hidden, non-skipped) so callers can keep the index in
+// sync without walking the directory again. The second return is nil when it would match the first.
+func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath string, opts Options, scanner *Scanner) (*iteminfo.FileInfo, *iteminfo.FileInfo, error) {
 	if !strings.HasSuffix(indexPath, "/") {
 		indexPath = indexPath + "/"
 	}
-	files, err := dirInfo.Readdir(-1)
+	files, err := readDirFileInfos(dirInfo)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	subdirHasPreviewMap := idx.fetchExtendedAttributes(indexPath, opts)
+	subdirHasPreviewMap, cachedFiles := idx.fetchDirectoryCache(indexPath, opts)
 
 	baseName := filepath.Base(indexPath)
 	if indexPath == "/" {
@@ -937,10 +1032,17 @@ func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath s
 	}
 
 	var totalSize int64
+	var indexableSize int64
 	fileInfos := []iteminfo.ExtendedItemInfo{}
 	dirInfos := []iteminfo.ItemInfo{}
+	// Items indexing would persist: API listings may include viewable-only or
+	// hidden entries that RefreshDirectory (ShowHidden=false) never indexes.
+	collectIndexable := opts.CheckViewable && !opts.Recursive && scanner == nil && !opts.SkipExtendedAttrs
+	var indexableFiles []iteminfo.ExtendedItemInfo
+	var indexableFolders []iteminfo.ItemInfo
 	processedCount := 0
 	hasPreview := false
+	indexableHasPreview := false
 
 	for _, file := range files {
 		subfileBaseName := file.Name()
@@ -967,6 +1069,7 @@ func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath s
 		}
 
 		// Check viewable/indexable rules
+		itemIndexable := false
 		if !shouldSkip {
 			isViewable := idx.IsViewable(isDir, fullCombined, isSymlink, hidden)
 			isSkipped := idx.ShouldSkip(isDir, fullCombined, hidden, isSymlink, opts.IsRoutineScan)
@@ -975,6 +1078,7 @@ func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath s
 			} else {
 				shouldSkip = isSkipped
 			}
+			itemIndexable = !hidden && !isSkipped
 		}
 		if shouldSkip {
 			continue
@@ -988,20 +1092,36 @@ func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath s
 			}
 			if shouldCount {
 				totalSize += size
+				if itemIndexable {
+					indexableSize += size
+				}
 			}
 			dirInfos = append(dirInfos, *itemInfo)
+			if collectIndexable && itemIndexable {
+				indexableFolders = append(indexableFolders, *itemInfo)
+			}
 			if opts.Recursive && opts.IsRoutineScan {
 				idx.incrementScannerDirs()
 			}
 		} else {
-			itemInfo, size, shouldCount, bubblesUp := idx.processFileItem(file, indexPath, opts, scanner)
+			itemInfo, size, shouldCount, bubblesUp := idx.processFileItem(file, indexPath, opts, scanner, cachedFiles)
 			if bubblesUp {
 				hasPreview = true
+				if itemIndexable {
+					indexableHasPreview = true
+				}
 			}
 			if shouldCount {
 				totalSize += size
+				if itemIndexable {
+					indexableSize += size
+				}
 			}
-			fileInfos = append(fileInfos, iteminfo.ExtendedItemInfo{ItemInfo: *itemInfo})
+			extItem := iteminfo.ExtendedItemInfo{ItemInfo: *itemInfo}
+			fileInfos = append(fileInfos, extItem)
+			if collectIndexable && itemIndexable {
+				indexableFiles = append(indexableFiles, extItem)
+			}
 			if opts.IsRoutineScan {
 				idx.incrementScannerFiles()
 			}
@@ -1025,7 +1145,7 @@ func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath s
 		}
 
 		if isEmpty {
-			return nil, errors.ErrNotIndexed
+			return nil, nil, errors.ErrNotIndexed
 		}
 	}
 
@@ -1038,21 +1158,45 @@ func (idx *Index) GetDirInfoCore(dirInfo *os.File, stat os.FileInfo, indexPath s
 		Name:       baseName,
 		Type:       "directory",
 		Size:       totalSize,
+		Created:    getCreatedTime(stat, dirInfo.Name()),
 		ModTime:    stat.ModTime(),
 		HasPreview: hasPreview,
 	}
 	dirFileInfo.SortItems()
 
-	return dirFileInfo, nil
+	var indexableInfo *iteminfo.FileInfo
+	if collectIndexable {
+		indexableInfo = &iteminfo.FileInfo{
+			Path:    indexPath,
+			Files:   indexableFiles,
+			Folders: indexableFolders,
+		}
+		indexableInfo.ItemInfo = iteminfo.ItemInfo{
+			Name:       baseName,
+			Type:       "directory",
+			Size:       indexableSize,
+			Created:    dirFileInfo.Created,
+			ModTime:    dirFileInfo.ModTime,
+			HasPreview: indexableHasPreview,
+		}
+	}
+
+	return dirFileInfo, indexableInfo, nil
 }
 
 // GetDirInfo returns directory information with index checks and extended attributes
 func (idx *Index) GetDirInfo(dirInfo *os.File, stat os.FileInfo, indexPath string, opts Options, scanner *Scanner) (*iteminfo.FileInfo, error) {
 	// Ensure filesystem options are set correctly for indexed paths
 	opts.SkipExtendedAttrs = false
-	return idx.GetDirInfoCore(dirInfo, stat, indexPath, opts, scanner)
+	dirFileInfo, _, err := idx.GetDirInfoCore(dirInfo, stat, indexPath, opts, scanner)
+	return dirFileInfo, err
 }
 
+// GetRealPath resolves an index path to a real filesystem path, enforcing
+// source-root containment. It is cached (RealPathCache) — use it for reads and
+// bookkeeping only. Mutating filesystem operations must use
+// GetRealPathForMutation or GetRealPathForRemoval, which resolve uncached and
+// enforce a caller-supplied scope bound.
 func (idx *Index) GetRealPath(relativePath ...string) (string, bool, error) {
 	return idx.getRealPathInternal("/", false, relativePath...)
 }
@@ -1084,6 +1228,7 @@ func (idx *Index) getRealPathInternal(boundIndexPath string, enforceScope bool, 
 	if ok && cached != "" {
 		return cached, isDir, nil
 	}
+	generation := realPathGeneration.Load()
 	absolutePath, err := filepath.Abs(joinedPath)
 	if err != nil {
 		return absolutePath, false, fmt.Errorf("could not get real path: %v, %s", joinedPath, err)
@@ -1101,7 +1246,155 @@ func (idx *Index) getRealPathInternal(boundIndexPath string, enforceScope bool, 
 	}
 	RealPathCache.Set(cacheKey, realPath)
 	IsDirCache.Set(cacheKey+":isdir", isDir)
+	if realPathGeneration.Load() != generation {
+		RealPathCache.Delete(cacheKey)
+		IsDirCache.Delete(cacheKey + ":isdir")
+	}
 	return realPath, isDir, nil
+}
+
+// realPathCacheJoinedPath builds the filesystem join used in RealPathCache keys.
+func realPathCacheJoinedPath(sourceRoot, indexPath string) string {
+	seg := utils.CleanIndexPathSegment(indexPath)
+	if seg == "" {
+		return sourceRoot
+	}
+	return filepath.Join(sourceRoot, seg)
+}
+
+func realPathCacheIndexAncestors(indexPath string) []string {
+	rel := utils.CleanIndexPathSegment(indexPath)
+	if rel == "" {
+		return []string{"/"}
+	}
+	parts := strings.Split(rel, "/")
+	ancestors := []string{"/"}
+	for i := range parts {
+		ancestors = append(ancestors, "/"+strings.Join(parts[:i+1], "/"))
+	}
+	return ancestors
+}
+
+// ClearRealPathCaches drops every cached symlink resolution. The cache library has no
+// prefix delete, so subtree invalidation uses a full clear; entries repopulate lazily.
+func ClearRealPathCaches() {
+	realPathGeneration.Add(1)
+	RealPathCache.ClearAll()
+	IsDirCache.ClearAll()
+}
+
+// InvalidateRealPathCache drops cached symlink resolutions for indexPath and its
+// ancestors. scopeBounds should include any caller scope prefixes used with
+// GetRealPathScoped (e.g. user or share path).
+func (idx *Index) InvalidateRealPathCache(indexPath string, scopeBounds ...string) {
+	realPathGeneration.Add(1)
+	boundSet := map[string]struct{}{"/": {}, "": {}}
+	for _, b := range scopeBounds {
+		b = strings.TrimRight(strings.TrimSpace(b), "/")
+		if b == "" || b == "/" {
+			boundSet["/"] = struct{}{}
+			boundSet[""] = struct{}{}
+			continue
+		}
+		if !strings.HasPrefix(b, "/") {
+			b = "/" + b
+		}
+		boundSet[b] = struct{}{}
+	}
+	bounds := make([]string, 0, len(boundSet))
+	for b := range boundSet {
+		bounds = append(bounds, b)
+	}
+	for _, ip := range realPathCacheIndexAncestors(indexPath) {
+		joined := realPathCacheJoinedPath(idx.Path, ip)
+		for _, enforceScope := range []bool{false, true} {
+			for _, bound := range bounds {
+				key := fmt.Sprintf("realpath|scoped=%t|bound=%q|path=%q", enforceScope, bound, joined)
+				RealPathCache.Delete(key)
+				IsDirCache.Delete(key + ":isdir")
+			}
+		}
+	}
+}
+
+// GetRealPathForMutation resolves an index path for a mutating filesystem
+// operation (create/overwrite/mkdir/move-into). When the leaf exists it is fully
+// resolved; otherwise the deepest existing ancestor is resolved and the missing
+// tail is re-joined, since non-existent components cannot be symlinks. The
+// resolved path is verified to stay inside the source root and boundIndexPath
+// ("" or "/" = source root only). Resolution is uncached so a returned path is
+// safe to mutate immediately.
+func (idx *Index) GetRealPathForMutation(boundIndexPath, indexPath string) (string, error) {
+	return idx.resolveForMutation(boundIndexPath, indexPath, true)
+}
+
+// GetRealPathForRemoval resolves an index path for entry-removal semantics
+// (delete/rename-of-entry): the parent chain is resolved and contained, but the
+// leaf name is preserved so that removing a symlink removes the link itself
+// rather than its target.
+func (idx *Index) GetRealPathForRemoval(boundIndexPath, indexPath string) (string, error) {
+	return idx.resolveForMutation(boundIndexPath, indexPath, false)
+}
+
+func (idx *Index) resolveForMutation(boundIndexPath, indexPath string, resolveLeaf bool) (string, error) {
+	abs, err := filepath.Abs(utils.JoinUnderSourceRoot(idx.Path, indexPath))
+	if err != nil {
+		return "", fmt.Errorf("could not get real path: %v, %s", indexPath, err)
+	}
+	// The source root has no leaf to preserve for entry-removal semantics;
+	// resolve it so callers can apply their own root handling.
+	if !resolveLeaf && abs == filepath.Clean(idx.Path) {
+		resolved, _, rerr := iteminfo.ResolveSymlinks(abs)
+		if rerr != nil {
+			return "", rerr
+		}
+		if cerr := idx.ensureResolvedContained(resolved, boundIndexPath); cerr != nil {
+			return "", cerr
+		}
+		return resolved, nil
+	}
+	if resolveLeaf {
+		resolved, _, rerr := iteminfo.ResolveSymlinks(abs)
+		if rerr == nil {
+			if cerr := idx.ensureResolvedContained(resolved, boundIndexPath); cerr != nil {
+				return "", cerr
+			}
+			return resolved, nil
+		} else if !stderrors.Is(rerr, os.ErrNotExist) {
+			return "", rerr
+		}
+		li, lerr := os.Lstat(abs)
+		if lerr == nil && li.Mode()&os.ModeSymlink != 0 {
+			return "", fmt.Errorf("%w: dangling symlink leaf", errors.ErrPathEscapesScope)
+		} else if lerr != nil && !stderrors.Is(lerr, os.ErrNotExist) {
+			return "", lerr
+		}
+	}
+	// Walk up to the deepest existing ancestor. Missing tail components cannot
+	// be symlinks since they do not exist, so re-joining them is safe.
+	tail := []string{filepath.Base(abs)}
+	ancestor := filepath.Dir(abs)
+	for {
+		resolved, isDir, aerr := iteminfo.ResolveSymlinks(ancestor)
+		if aerr == nil {
+			if !isDir {
+				return "", fmt.Errorf("parent path is not a directory")
+			}
+			if cerr := idx.ensureResolvedContained(resolved, boundIndexPath); cerr != nil {
+				return "", cerr
+			}
+			return filepath.Join(append([]string{resolved}, tail...)...), nil
+		}
+		if !stderrors.Is(aerr, os.ErrNotExist) {
+			return "", aerr
+		}
+		next := filepath.Dir(ancestor)
+		if next == ancestor {
+			return "", fmt.Errorf("no existing ancestor for path %s", indexPath)
+		}
+		tail = append([]string{filepath.Base(ancestor)}, tail...)
+		ancestor = next
+	}
 }
 
 func (idx *Index) RefreshFileInfo(opts utils.FileOptions) error {
@@ -1168,8 +1461,29 @@ func (idx *Index) RefreshDirectory(indexPath string, recursive bool) error {
 	return err
 }
 
+// updateFolderSizeDelta atomically records a folder's newly computed size and
+// propagates the delta to all ancestors in the in-memory folderSizes map.
+func (idx *Index) updateFolderSizeDelta(indexPath string, newSize uint64) {
+	idx.folderSizesMu.Lock()
+	defer idx.folderSizesMu.Unlock()
+	previousSize, exists := idx.folderSizes[indexPath]
+	if !exists {
+		idx.folderSizes[indexPath] = newSize
+		idx.folderSizesUnsynced[indexPath] = struct{}{}
+		return
+	}
+	idx.updateFolderSizeAndParentsLocked(indexPath, newSize, previousSize, true)
+}
+
 // updateFolderSizeAndParents updates a folder size and propagates the change to all parents
 func (idx *Index) updateFolderSizeAndParents(path string, newSize uint64, previousSize uint64, updateTarget bool) {
+	idx.folderSizesMu.Lock()
+	defer idx.folderSizesMu.Unlock()
+	idx.updateFolderSizeAndParentsLocked(path, newSize, previousSize, updateTarget)
+}
+
+// updateFolderSizeAndParentsLocked is updateFolderSizeAndParents with folderSizesMu already held.
+func (idx *Index) updateFolderSizeAndParentsLocked(path string, newSize uint64, previousSize uint64, updateTarget bool) {
 	// Calculate the delta
 	var sizeDelta int64
 	if newSize >= previousSize {
@@ -1181,9 +1495,6 @@ func (idx *Index) updateFolderSizeAndParents(path string, newSize uint64, previo
 	if sizeDelta == 0 && !updateTarget {
 		return // No change, nothing to propagate
 	}
-
-	idx.folderSizesMu.Lock()
-	defer idx.folderSizesMu.Unlock()
 
 	// Optionally update the target folder itself
 	if updateTarget {
@@ -1231,7 +1542,7 @@ func (idx *Index) updateFolderSizeAndParents(path string, newSize uint64, previo
 
 // GetFolderSizeForDisplay retrieves folder size with appropriate formatting based on config
 func (idx *Index) GetFolderSizeForDisplay(path string) int64 {
-	size, exists := idx.GetFolderSize(path)
+	size, exists := idx.GetFolderSizeForIndexPath(path)
 	if !exists {
 		// No cached size - return appropriate default
 		if idx.Config.UseLogicalSize {
@@ -1364,7 +1675,10 @@ func setFilePreviewFlags(fileInfo *iteminfo.ItemInfo, realPath string) {
 	}
 	switch simpleType {
 	case "image":
-		if fileInfo.Size > iteminfo.LargeFileSizeThreshold {
+		// Camera RAW previews are the embedded JPEG, which is read without decoding the RAW data,
+		// so large RAW files (medium format, uncompressed) don't need the size limit.
+		isRaw := iteminfo.IsRawImage(strings.ToLower(filepath.Ext(fileInfo.Name)))
+		if fileInfo.Size > iteminfo.LargeFileSizeThreshold && !isRaw {
 			fileInfo.HasPreview = false
 			return
 		}
@@ -1689,6 +2003,7 @@ func (idx *Index) writePersistedIndexInfo() error {
 			NumDirs:         scanner.numDirs,
 			NumFiles:        scanner.numFiles,
 			LastScanned:     scanner.lastScanned,
+			FullScanCounter: scanner.fullScanCounter,
 		}
 	}
 

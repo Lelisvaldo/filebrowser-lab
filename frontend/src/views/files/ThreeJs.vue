@@ -13,19 +13,14 @@
         <p>{{ error }}</p>
       </div>
     </div>
-    
-    <div v-if="!isThumbnail" class="controls-container">
-      <!-- Settings icon toggle button -->
-      <button
-        type="button"
-        @click="showControlsPrompt"
-        class="controls-toggle"
-        :title="$t('threejs.controls')"
-        :aria-label="$t('threejs.controls')"
-      >
-        <i class="material-symbols">settings</i>
-      </button>
-    </div>
+    <FloatingActionButton
+      v-if="!isThumbnail"
+      icon="settings"
+      position="bottom-left"
+      :auto-hide="false"
+      @click="showControlsPrompt"
+      :label="$t('threejs.controls')"
+    />
   </div>
 </template>
 
@@ -42,7 +37,7 @@ import {
   Box3,
   Vector3,
   AnimationMixer,
-  Clock,
+  Timer,
   Mesh,
   Points,
   MeshStandardMaterial,
@@ -69,11 +64,18 @@ import { XYZLoader } from 'three/addons/loaders/XYZLoader.js';
 import { VOXLoader } from 'three/addons/loaders/VOXLoader.js';
 import { KMZLoader } from 'three/addons/loaders/KMZLoader.js';
 import LoadingSpinner from "@/components/LoadingSpinner.vue";
+import FloatingActionButton from "@/components/settings/FloatingActionButton.vue";
 import { state, mutations, getters } from "@/store";
 import { resourcesApi } from "@/api";
 import { getCachedViewToken, ensureViewToken, requestViewIdentity } from "@/api/viewToken";
-import { removeLastDir, resolveRelativePath } from "@/utils/url";
 import { getObjectProperty } from '@/utils/object.js';
+import { resolveAssetFilePath, hasSiblingFile } from "@/utils/threeAssetUrl.js";
+
+// Texture slots on three.js materials that hold a Texture needing disposal.
+const TEXTURE_SLOTS = [
+  'map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap',
+  'aoMap', 'alphaMap', 'bumpMap', 'specularMap', 'envMap', 'displacementMap', 'lightMap',
+];
 
 const LOADERS = {
   gltf: GLTFLoader,
@@ -102,7 +104,7 @@ const LOADERS = {
 
 export default {
   name: "threeJsViewer",
-  components: { LoadingSpinner },
+  components: { LoadingSpinner, FloatingActionButton },
   props: {
     fbdata: { type: Object, required: true },
     isThumbnail: { type: Boolean, default: false },
@@ -128,13 +130,14 @@ export default {
       animations: [],
       isAnimationPlaying: false,
       isAutoRotating: false,
-      clock: null,
+      timer: null,
       observer: null,
       loadTimer: null,
       hasInitialized: false,
       isInView: false,
-      viewTokenByPath: {},
-      fetchedDirs: new Set(),
+      // Source-scoped view token: one token authorizes the model and all of its
+      // external assets (textures, .mtl) within the same source.
+      activeViewToken: "",
       lastRender: 0,
     };
   },
@@ -153,7 +156,7 @@ export default {
   },
   mounted() {
     this.backgroundColor = '#000000';
-    
+
     if (this.isThumbnail) {
       this.initIntersectionObserver();
     } else {
@@ -204,16 +207,15 @@ export default {
     getSpaceText() {
       return this.hasAnimations ? this.$t("general.playPause") : this.$t("threejs.autoRotate");
     },
-    initIntersectionObserver() {
+    async initIntersectionObserver() {
       // Use a single global observer if possible, but for now localize config
       this.observer = new IntersectionObserver(this.handleIntersect, {
         root: null,
         rootMargin: "50px", // Reduced margin to avoid eager loading too many
         threshold: 0,
       });
-      this.$nextTick(() => {
-        if (this.$el instanceof Element) this.observer.observe(this.$el);
-      });
+      await this.$nextTick();
+      if (this.observer && this.$el instanceof Element) this.observer.observe(this.$el);
     },
 
     updateSelectedState() {
@@ -225,12 +227,13 @@ export default {
         type: this.fbdata.type,
         source: this.fbdata.source,
         modified: this.fbdata.modified,
+        created: this.fbdata.created,
         hasPreview: this.fbdata.hasPreview,
       });
     },
 
     handleIntersect(entries) {
-      entries.forEach(entry => {
+      for (const entry of entries) {
         if (entry.isIntersecting) {
           this.isInView = true;
           if (!this.hasInitialized && !this.loadTimer) {
@@ -258,56 +261,58 @@ export default {
             this.error = null;
           }
         }
-      });
+      }
     },
 
     initScene() {
       // Create scene
       this.scene = markRaw(new Scene());
       this.updateBackgroundColor();
-      this.clock = markRaw(new Clock());
-      
+      this.timer = markRaw(new Timer());
+
       const container = this.$refs.container;
       const width = container.clientWidth;
       const height = container.clientHeight;
-      
+
       this.camera = markRaw(new PerspectiveCamera(75, width / height, 0.1, 1000));
       this.camera.position.set(0, 0, 5);
-      
+
       // OPTIMIZATION: Check if we can reuse a context or limit features
       // For thumbnails, we can use a simpler renderer configuration
-      const rendererConfig = { 
+      const rendererConfig = {
         antialias: !this.isThumbnail, // Disable antialiasing for thumbnails
         powerPreference: "high-performance",
         alpha: false, // We use a solid background
         depth: true,
         stencil: false,
       };
-      
+
       this.renderer = markRaw(new WebGLRenderer(rendererConfig));
-      this.renderer.setSize(width, height);
       const pixelRatioCap = this.isThumbnail ? 1 : 2;
-      this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, pixelRatioCap));
+      const pixelRatio = Math.min(window.devicePixelRatio, pixelRatioCap);
+      this.renderer.setSize(Math.floor(width * pixelRatio), Math.floor(height * pixelRatio), false);
+      this.renderer.domElement.style.width = "100%";
+      this.renderer.domElement.style.height = "100%";
       container.appendChild(this.renderer.domElement);
-      
+
       // Lights - Simplify lighting for thumbnails
       this.scene.add(markRaw(new AmbientLight(0xffffff, 0.6)));
       const dirLight1 = markRaw(new DirectionalLight(0xffffff, 0.8));
       dirLight1.position.set(1, 2, 3);
       this.scene.add(dirLight1);
-      
+
       if (!this.isThumbnail) {
         // Only add secondary lights for full view
         const dirLight2 = markRaw(new DirectionalLight(0xffffff, 0.4));
         dirLight2.position.set(-1, -2, -3);
         this.scene.add(dirLight2);
       }
-      
+
       // Controls
       this.controls = markRaw(new OrbitControls(this.camera, this.renderer.domElement));
       this.controls.enableDamping = true;
       this.controls.dampingFactor = 0.05;
-      
+
       if (this.isThumbnail) {
         this.controls.autoRotate = true;
         this.controls.autoRotateSpeed = 2.0;
@@ -319,7 +324,7 @@ export default {
         this.controls.autoRotate = false;
         this.controls.autoRotateSpeed = 2.0;
       }
-      
+
       this.animate();
     },
 
@@ -337,13 +342,13 @@ export default {
         }
       }
     },
-    
+
     updateCustomBackground() {
       if (this.scene) {
         this.scene.background = new Color(this.backgroundColor);
       }
     },
-    
+
     handleError(err, prefix = "Failed to load model") {
       console.error(prefix, err);
       const msg = err.message || 'Unknown error';
@@ -365,7 +370,7 @@ export default {
       if (!filePath) {
         return "";
       }
-      const viewToken = this.resolveViewTokenForPath(filePath);
+      const viewToken = this.resolveViewToken();
       if (!viewToken) {
         return "";
       }
@@ -389,188 +394,52 @@ export default {
       return url || "";
     },
 
-    normalizeAssetPath(filePath) {
-      if (!filePath) {
-        return filePath;
-      }
-      const trimmed = filePath.replace(/\/+$/, "");
-      return trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
-    },
-
-    indexViewTokens(items) {
-      if (!items?.length) {
-        return;
-      }
-      for (const item of items) {
-        if (item.path && item.viewToken) {
-          this.viewTokenByPath[this.normalizeAssetPath(item.path)] = item.viewToken;
-        }
-      }
-    },
-
-    directoryListingPath(dirPath) {
-      const normalized = this.normalizeAssetPath(dirPath);
-      return `${normalized}/`;
-    },
-
-    async fetchDirectoryTokens(dirPath) {
-      const listingPath = this.directoryListingPath(dirPath);
-      if (this.fetchedDirs.has(listingPath)) {
-        return;
-      }
-      this.fetchedDirs.add(listingPath);
-      try {
-        let listing;
-        if (getters.isShare()) {
-          listing = await resourcesApi.fetchFilesPublic(
-            listingPath,
-            state.shareInfo.hash,
-            "",
-            false,
-            false,
-          );
-        } else {
-          listing = await resourcesApi.fetchFiles(
-            this.fbdata.source,
-            listingPath,
-            false,
-            false,
-          );
-        }
-        if (listing?.type === "directory" && listing.items?.length) {
-          this.indexViewTokens(listing.items);
-        }
-      } catch {
-        // Missing or inaccessible directories are ignored.
-      }
-    },
-
-    async prefetchAssetViewTokens() {
+    /**
+     * Resolve the single source-scoped view token used for this model and all of
+     * its external assets. Refreshes it if it is near expiry.
+     */
+    async ensureModelViewToken() {
       const viewIdentity = requestViewIdentity(state.req);
+      let token = "";
       try {
-        const token = await ensureViewToken(this.fbdata.source);
+        token = await ensureViewToken(this.fbdata.source);
         if (token && requestViewIdentity(state.req) === viewIdentity) {
           mutations.setRequestViewToken(token);
-          if (this.fbdata.path) {
-            this.viewTokenByPath[this.normalizeAssetPath(this.fbdata.path)] = token;
-          }
         }
       } catch (err) {
         console.warn("Failed to refresh view token for 3D preview:", err);
       }
-      this.indexViewTokens(this.fbdata.parentDirItems);
-      if (this.fbdata.path && this.fbdata.viewToken) {
-        this.viewTokenByPath[this.normalizeAssetPath(this.fbdata.path)] = this.fbdata.viewToken;
-      }
-
-      const modelDir = removeLastDir(this.fbdata.path);
-      await this.fetchDirectoryTokens(modelDir);
-      await this.fetchDirectoryTokens(`${modelDir}/textures`);
+      // The viewer is reused across source changes, so a refresh for a previous source must not
+      // overwrite the token of the current one.
+      if (requestViewIdentity(state.req) !== viewIdentity) return;
+      this.activeViewToken = token || this.fbdata.viewToken || getCachedViewToken(this.fbdata.source) || "";
     },
 
-    resolveViewTokenForPath(filePath) {
-      const normalizedPath = this.normalizeAssetPath(filePath);
-      const cachedToken = getObjectProperty(this.viewTokenByPath, normalizedPath);
-      if (cachedToken) {
-        return cachedToken;
-      }
-      if (
-        this.normalizeAssetPath(this.fbdata.path) === normalizedPath &&
-        this.fbdata.viewToken
-      ) {
-        return this.fbdata.viewToken;
-      }
-      const items = this.fbdata.parentDirItems;
-      if (!items?.length) {
-        return getCachedViewToken(this.fbdata.source);
-      }
-
-      const exact = items.find(
-        (item) => this.normalizeAssetPath(item.path) === normalizedPath,
-      );
-      if (exact?.viewToken) {
-        return exact.viewToken;
-      }
-
-      const fileDir = removeLastDir(normalizedPath);
-      const name = normalizedPath.split("/").filter(Boolean).pop();
-      if (!name) {
-        return getCachedViewToken(this.fbdata.source);
-      }
-
-      const sibling = items.find((item) => {
-        if (item.name !== name) {
-          return false;
-        }
-        if (item.path) {
-          return removeLastDir(this.normalizeAssetPath(item.path)) === fileDir;
-        }
-        return fileDir === removeLastDir(this.fbdata.path);
-      });
-      return sibling?.viewToken ?? getCachedViewToken(this.fbdata.source);
+    resolveViewToken() {
+      return this.activeViewToken || this.fbdata.viewToken || getCachedViewToken(this.fbdata.source) || "";
     },
 
+    /** Map a loader-emitted asset URL to a view URL; passthrough for blob:, data:, external. */
     resolveTextureUrl(url) {
-      if (!url) {
+      const filePath = resolveAssetFilePath(url, {
+        modelPath: this.fbdata.path,
+        parentDirItems: this.fbdata.parentDirItems,
+      });
+      if (!filePath) {
         return url;
       }
-      if (url.startsWith("blob:") || url.startsWith("data:")) {
-        return url;
-      }
-      if (
-        url.includes("/api/media/stream?") ||
-        url.includes("/api/resources/view?") ||
-        url.includes("/api/resources/download?")
-      ) {
-        try {
-          const parsed = new URL(url, window.origin);
-          const filePath = parsed.searchParams.get("file") || parsed.searchParams.getAll("file")[0];
-          if (filePath) {
-            return this.resourceViewUrl(filePath);
-          }
-        } catch {
-          return url;
-        }
-        return url;
-      }
-
-      const cleanUrl = url.split(/[?#]/)[0];
-      let relativePath;
-      if (cleanUrl.includes("/api/resources/")) {
-        relativePath = cleanUrl.split("/api/resources/").pop() || "";
-      } else if (/^https?:\/\//i.test(cleanUrl)) {
-        return url;
-      } else {
-        relativePath = cleanUrl;
-      }
-
-      relativePath = relativePath.replace(/^\/+/, "");
-      const filename = relativePath.split("/").pop();
-      if (!filename) {
-        return url;
-      }
-
-      const modelDir = removeLastDir(this.fbdata.path);
-      let texturePath;
-      if (relativePath.includes("/")) {
-        texturePath = resolveRelativePath(this.fbdata.path, relativePath);
-      } else if (this.fbdata.parentDirItems?.some((item) => item.name === filename)) {
-        texturePath = `${modelDir}/${filename}`;
-      } else {
-        texturePath = `${modelDir}/textures/${filename}`;
-      }
-      return this.resourceViewUrl(texturePath);
+      return this.resourceViewUrl(filePath);
     },
 
     async loadModel() {
-      await this.prefetchAssetViewTokens();
+      await this.ensureModelViewToken();
       if (!this.modelUrl) {
         this.handleError(new Error("No view token available for model"), "Failed to load model");
         return;
       }
       this.loading = true;
       this.error = null;
-      
+
       try {
         const extension = this.fileExtension;
         const LoaderClass = getObjectProperty(LOADERS, extension);
@@ -579,7 +448,7 @@ export default {
         const loadingManager = markRaw(new LoadingManager());
         loadingManager.onError = (url) => console.warn(`Error loading asset: ${url}`);
         loadingManager.setURLModifier((url) => this.resolveTextureUrl(url));
-        
+
         const loader = new LoaderClass(loadingManager);
 
         // Special handlers
@@ -588,6 +457,20 @@ export default {
         } else if (extension === 'obj') {
           this.loadOBJ(loader, loadingManager);
         } else {
+          if (extension === 'dae') {
+            const parse = loader.parse.bind(loader);
+            loader.parse = (...args) => {
+              const warn = console.warn;
+              console.warn = (msg, ...rest) => {
+                if (!String(msg).includes('Z-UP coordinate system')) warn(msg, ...rest);
+              };
+              try {
+                return parse(...args);
+              } finally {
+                console.warn = warn;
+              }
+            };
+          }
           // Standard load for all other formats including FBX
           loader.load(
             this.modelUrl,
@@ -616,7 +499,9 @@ export default {
 
         // Verify Magic Number
         const magic = new TextDecoder().decode(new Uint8Array(data, 0, 4));
-        const modelDir = this.fbdata.path.substring(0, this.fbdata.path.lastIndexOf('/') + 1);
+        // Strip a trailing slash first, otherwise the buffer base is the model file itself.
+        const modelPath = this.fbdata.path.replace(/\/+$/, '');
+        const modelDir = modelPath.substring(0, modelPath.lastIndexOf('/') + 1);
 
         if (magic !== 'glTF') {
           // Try text parse
@@ -631,9 +516,9 @@ export default {
         }
 
         loader.parse(
-            data, 
-            modelDir, 
-            (gltf) => this.onModelLoaded(gltf, 'glb'), 
+            data,
+            modelDir,
+            (gltf) => this.onModelLoaded(gltf, 'glb'),
             (err) => this.handleError(err, "Failed to parse GLB")
         );
       } catch (err) {
@@ -645,7 +530,10 @@ export default {
       // Remove trailing slash if present before replacing extension
       const cleanPath = this.fbdata.path.replace(/\/$/, '');
       const mtlPath = cleanPath.replace(/\.obj$/i, '.mtl');
-      const mtlUrl = this.resourceViewUrl(mtlPath);
+      const mtlName = mtlPath.split("/").pop();
+      // Skip the .mtl request when the directory listing proves it does not exist.
+      // Note: this assumes mtllib names the .mtl by basename; a differing mtllib name will still fall back gracefully.
+      const mtlUrl = hasSiblingFile(this.fbdata.parentDirItems, mtlName) ? this.resourceViewUrl(mtlPath) : "";
       if (!mtlUrl) {
         this.doLoad(loader);
         return;
@@ -669,10 +557,10 @@ export default {
         (err) => this.handleError(err)
       );
     },
-    
+
     onModelLoaded(loadedData, extension) {
       this.clearCurrentModel();
-      
+
       let object;
       const ext = extension.toLowerCase();
 
@@ -696,8 +584,9 @@ export default {
 
       // Format specifics
       if (ext === '3mf') object.rotation.set(-Math.PI / 2, 0, 0);
-      
-      if (['stl', 'ply', 'amf'].includes(ext)) {
+
+      // AMFLoader returns a Group with its own materials, so only geometry-only formats are wrapped.
+      if (['stl', 'ply'].includes(ext)) {
         const material = new MeshStandardMaterial({
           color: 0x4fc3f7,
           flatShading: ext === 'stl',
@@ -706,7 +595,7 @@ export default {
         });
         object = new Mesh(loadedData, material);
       }
-      
+
       // Point clouds need Points material
       if (['pcd', 'xyz'].includes(ext)) {
         const material = new PointsMaterial({
@@ -739,31 +628,30 @@ export default {
           child.receiveShadow = true;
           if (child.material) {
              const mats = Array.isArray(child.material) ? child.material : [child.material];
-             mats.forEach(m => {
+             for (const m of mats) {
                 m.side = DoubleSide;
-                if (child.isSkinnedMesh) m.skinning = true;
-             });
+             }
           }
         }
       });
-      
+
       if (!hasGeometry) {
         this.handleError(new Error("Model contains no renderable geometry"));
         return;
       }
-      
+
       this.model = markRaw(object);
       this.scene.add(this.model);
       this.centerAndScaleModel();
       this.loading = false;
     },
-    
+
     setupAnimations(root, animations) {
         this.animations = animations;
         this.animationMixer = markRaw(new AnimationMixer(root));
-        this.animations.forEach(clip => {
+        for (const clip of this.animations) {
             this.animationMixer.clipAction(clip).play();
-        });
+        }
         this.isAnimationPlaying = true;
     },
 
@@ -781,7 +669,7 @@ export default {
       if (!this.model) return;
       this.model.updateMatrixWorld(true);
       const box = new Box3().setFromObject(this.model);
-      
+
       if (box.isEmpty()) {
         this.model.position.set(0,0,0);
         return;
@@ -790,31 +678,31 @@ export default {
       const center = box.getCenter(new Vector3());
       const size = box.getSize(new Vector3());
       const maxDim = Math.max(size.x, size.y, size.z);
-      
+
       if (!Number.isFinite(maxDim) || maxDim === 0) return;
-      
+
       this.model.position.copy(center.negate());
-      
+
       const fov = this.camera.fov * (Math.PI / 180);
       const dist = Math.abs(maxDim / 2 / Math.tan(fov / 2)) * 1.5;
-      
+
       this.camera.position.set(dist, dist * 0.5, dist);
       this.camera.lookAt(0, 0, 0);
       this.controls.target.set(0, 0, 0);
       this.controls.update();
-      
+
       this.camera.near = Math.max(dist / 1000, 0.01);
       this.camera.far = Math.max(dist * 100, 1000);
       this.camera.updateProjectionMatrix();
-      
+
       this.initialCameraPosition = this.camera.position.clone();
       this.initialControlsTarget = this.controls.target.clone();
     },
-    
+
     animate() {
       if (!this.isInView && this.isThumbnail) return; // Stop rendering if not in view
       this.animationFrameId = requestAnimationFrame(this.animate);
-      
+
       // Throttle rendering for thumbnails to 30fps to save resources
       if (this.isThumbnail) {
           const now = Date.now();
@@ -825,42 +713,49 @@ export default {
           }
       }
 
+      this.timer.update();
       if (this.animationMixer && this.isAnimationPlaying) {
-        this.animationMixer.update(this.clock.getDelta());
+        this.animationMixer.update(this.timer.getDelta());
       }
       if (this.controls) this.controls.update();
       if (this.renderer && this.scene && this.camera) {
         this.renderer.render(this.scene, this.camera);
       }
     },
-    
+
     onWindowResize() {
       if (!this.$refs.container) return;
       const { clientWidth: w, clientHeight: h } = this.$refs.container;
-      
+
       if (this.camera) {
         this.camera.aspect = w / h;
         this.camera.updateProjectionMatrix();
       }
       if (this.renderer) {
-        this.renderer.setSize(w, h);
+        const pixelRatio = Math.min(window.devicePixelRatio, this.isThumbnail ? 1 : 2);
+        this.renderer.setSize(Math.floor(w * pixelRatio), Math.floor(h * pixelRatio), false);
       }
     },
-    
+
     cleanup() {
       if (this.animationFrameId) cancelAnimationFrame(this.animationFrameId);
       this.clearCurrentModel();
-      
+
       if (this.model) {
         this.model.traverse((c) => {
           if (c.geometry) c.geometry.dispose();
           if (c.material) {
-            [].concat(c.material).forEach(m => { m.dispose(); });
+            for (const m of [].concat(c.material)) {
+              for (const slot of TEXTURE_SLOTS) {
+                m[slot]?.dispose?.();
+              }
+              m.dispose();
+            }
           }
         });
         this.model = null;
       }
-      
+
       if (this.renderer) {
         // Essential for releasing WebGL contexts
         this.renderer.dispose();
@@ -871,26 +766,25 @@ export default {
       this.scene = null;
       this.camera = null;
     },
-    
+
     reinit() {
-      this.viewTokenByPath = {};
-      this.fetchedDirs = new Set();
+      this.activeViewToken = "";
       this.cleanup();
       this.initScene();
       void this.loadModel();
       if (!this.isThumbnail) this.updateSelectedState();
     },
-    
+
     setupKeyboardShortcuts() {
       this.keyboardHandler = (e) => {
         const k = e.key.toLowerCase();
         if (['+', '=', '-', '_', ' ', 'q', 'e', 'w', 's', 'r'].includes(k)) e.preventDefault();
-        
+
         const ROT_SPEED = Math.PI / 2;
         const ZOOM = 0.3;
-        
+
         if (!this.model) return;
-        
+
         switch (k) {
           case ' ': if (this.hasAnimations) this.toggleAnimation(); else this.toggleAutoRotate(); break;
           case 'r': this.resetCamera(); break;
@@ -904,18 +798,18 @@ export default {
       };
       window.addEventListener('keydown', this.keyboardHandler);
     },
-    
+
     toggleAnimation() {
       if (!this.animationMixer) return;
       this.isAnimationPlaying = !this.isAnimationPlaying;
       this.animationMixer.timeScale = this.isAnimationPlaying ? 1 : 0;
     },
-    
+
     toggleAutoRotate() {
       this.isAutoRotating = !this.isAutoRotating;
       if (this.controls) this.controls.autoRotate = this.isAutoRotating;
     },
-    
+
     resetCamera() {
       if (this.initialCameraPosition) {
         this.camera.position.copy(this.initialCameraPosition);
@@ -929,7 +823,7 @@ export default {
         this.centerAndScaleModel();
       }
     },
-    
+
     zoomCamera(delta) {
       const dir = new Vector3().subVectors(this.camera.position, this.controls.target).normalize();
       const dist = this.camera.position.distanceTo(this.controls.target) * (1 + delta);
@@ -962,10 +856,7 @@ export default {
 
 .loading-overlay, .error-overlay {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -994,43 +885,4 @@ export default {
   color: var(--textSecondary);
 }
 
-.controls-container {
-  position: absolute;
-  bottom: 1.5rem;
-  left: 1.5rem;
-  z-index: 10;
-}
-
-.controls-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 3rem;
-  height: 3rem;
-  padding: 0;
-  border-radius: 50%;
-  background: var(--surfacePrimary);
-  color: var(--textPrimary);
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-  transition: all 0.2s ease;
-  backdrop-filter: blur(12px);
-  border: 2px solid var(--surfaceSecondary);
-}
-
-.controls-toggle:hover {
-  background: var(--surfaceSecondary);
-  transform: scale(1.05);
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
-}
-
-.controls-toggle i {
-  font-size: 1.5rem;
-}
-
-@media (max-width: 768px) {
-  .controls-container { bottom: 1rem; left: 1rem; }
-  .controls-toggle { width: 2.5rem; height: 2.5rem; }
-  .controls-toggle i { font-size: 1.25rem; }
-}
 </style>

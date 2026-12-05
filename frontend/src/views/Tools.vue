@@ -1,5 +1,15 @@
 <template>
   <div class="tools-wrapper" :class="{ 'tools-wrapper--advanced-search': isAdvancedSearchTool }">
+    <button
+      v-if="isAdvancedSearchTool"
+      type="button"
+      class="tools-close-button"
+      :aria-label="$t('general.close')"
+      :title="$t('general.close')"
+      @click="closeAdvancedSearch"
+    >
+      <i class="material-symbols">close</i>
+    </button>
     <!-- Show tools list when no tool is selected -->
     <div v-if="showToolsList" class="tools-list-container">
       <div class="card-title">
@@ -28,23 +38,33 @@
     <!-- Dynamically render the selected tool component -->
     <component v-else-if="currentTool" :is="currentTool.component" :key="$route.params.toolName" />
 
+    <!-- Show error if tool access denied -->
+    <div v-else-if="toolAccessDenied" class="tool-access-denied">
+      <errors :errorCode="403" />
+      <p class="access-denied-message">{{ $t('tools.accessDenied') }}</p>
+      <router-link to="/tools" class="button button--flat">{{ $t('general.back') }}</router-link>
+    </div>
+
     <!-- Show error if tool not found -->
     <div v-else class="tool-not-found">
       <i class="material-symbols-outlined">error</i>
       <h2>{{ $t('tools.toolNotFound') }}</h2>
-      <router-link to="/tools" class="button button--flat">{{ $t('tools.backToTools') }}</router-link>
+      <router-link to="/tools" class="button button--flat">{{ $t('general.back') }}</router-link>
     </div>
   </div>
 </template>
 
 <script>
 import { createAsyncComponent } from "@/utils/asyncComponent.js";
-import { tools } from "@/utils/constants";
-import { getters } from "@/store";
+import { tools as allTools } from "@/utils/constants";
+import { getters, mutations } from "@/store";
+import { availableTools, hasToolAccess, toolIdFromPath } from "@/utils/toolAccess";
+import Errors from "@/views/Errors.vue";
 
 export default {
   name: "Tools",
   components: {
+    Errors,
     SizeViewer: createAsyncComponent(() => import('@/views/tools/SizeViewer.vue')),
     DuplicateFinder: createAsyncComponent(() => import('@/views/tools/DuplicateFinder.vue')),
     MaterialIconPicker: createAsyncComponent(() => import('@/views/tools/MaterialIconPicker.vue')),
@@ -54,7 +74,7 @@ export default {
   },
   computed: {
     tools() {
-      return tools();
+      return availableTools();
     },
     toolName() {
       return this.$route.params.toolName;
@@ -65,8 +85,30 @@ export default {
     currentTool() {
       return getters.currentTool();
     },
+    knownToolPath() {
+      const path = this.$route.path;
+      return allTools().some((tool) => tool.path === path);
+    },
+    toolAccessDenied() {
+      if (!this.toolName || !this.knownToolPath) {
+        return false;
+      }
+      const toolId = toolIdFromPath(this.$route.path);
+      return toolId ? !hasToolAccess(toolId) : false;
+    },
     isAdvancedSearchTool() {
       return this.$route.path === "/tools/advancedSearch";
+    },
+  },
+  methods: {
+    /** Leave the advanced search and go back to where it was opened from (or to the files if there is no previous page). */
+    closeAdvancedSearch() {
+      mutations.resetSelected();
+      if (window.history.state?.back) {
+        this.$router.go(-1);
+        return;
+      }
+      void this.$router.push({ path: "/files" }).catch(() => {});
     },
   },
 };
@@ -102,7 +144,8 @@ export default {
   padding: 0.5em;
 }
 
-.tool-not-found {
+.tool-not-found,
+.tool-access-denied {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -121,6 +164,32 @@ export default {
 .tool-not-found h2 {
   margin: 0.5em 0;
   color: var(--textPrimary);
+}
+
+.access-denied-message {
+  margin: 0.5em 0 1em;
+}
+
+.tools-close-button {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25em;
+  height: 2.25em;
+  margin: 0.5em 0 0 0.75em;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #546e7a;
+  cursor: pointer;
+}
+
+.tools-close-button:hover,
+.tools-close-button:focus-visible {
+  color: var(--textPrimary);
+  background: color-mix(in srgb, var(--surfaceSecondary) 75%, transparent);
 }
 
 .tools-wrapper--advanced-search {

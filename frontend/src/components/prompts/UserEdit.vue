@@ -38,7 +38,7 @@
       <hr />
     </div>
     <div v-if="globalVars.passkeyAvailable" style="margin-top: 0.5em;">
-      <label>{{ $t("profileSettings.passkeys") }}</label>
+      <span>{{ $t("profileSettings.passkeys") }}</span>
       <div v-if="user.passkeyCredentials && user.passkeyCredentials.length > 0" class="passkey-list">
         <div v-for="pk in user.passkeyCredentials" :key="pk.id" class="passkey-item">
           <div class="passkey-info">
@@ -100,18 +100,19 @@
           :default-placeholder-if-empty="noSourcesPlaceholder"
           :aria-label="$t('settings.scopes')"
         />
-        <div class="scope-blocks">
+        <SettingsAccordion v-model="expandedSourceName" class="scope-blocks">
           <div class="scope-block" v-for="source in selectedSources" :key="source.name">
             <SettingsItem
+              accordion
+              :name="source.name"
               :title="sourceBlockTitle(source)"
               :collapsable="true"
-              :force-collapsed="expandedSourceName !== source.name"
-              @toggle="onSourceExpandToggle(source.name)"
             >
               <div class="scope-path-row">
-                <label class="scope-path-label">{{ $t("settings.scopePath") }}</label>
+                <label class="scope-path-label" :for="`user-edit-scope-path-${source.name}`">{{ $t("settings.scopePath") }}</label>
                 <button
                   type="button"
+                  :id="`user-edit-scope-path-${source.name}`"
                   :aria-label="`user-edit-scope-path-${source.name}`"
                   class="clickable button scope-path-display"
                   @click="onScopePathRowClick(source)"
@@ -120,11 +121,39 @@
               </div>
               <source-file-permissions
                 :permissions="sourcePermissionsFor(source.name)"
-                @changed="markScopePermissionsExplicit(source.name)"
+                @changed="(key, value) => onSourcePermissionChange(source.name, key, value)"
               />
+              <div class="scope-quota-block">
+                <ToggleSwitch
+                  class="item"
+                  :model-value="scopeQuotaEnabled(source)"
+                  :name="$t('quotas.scopeLimit')"
+                  :description="$t('quotas.scopeLimitDescription')"
+                  @update:model-value="(v) => setScopeQuotaEnabled(source, v)"
+                />
+                <div v-if="scopeQuotaEnabled(source)" class="scope-quota-fields">
+                  <ExpandDropdown
+                    :model-value="scopeQuotaMeter(source)"
+                    :options="scopeMeterOptions(source)"
+                    :aria-label="$t('quotas.usageCounting')"
+                    @update:model-value="(v) => setScopeQuotaMeter(source, v)"
+                  />
+                  <p v-if="sourceIndexingDisabled(source.name)" class="scope-quota-hint">
+                    {{ $t("quotas.indexingDisabledMeterHint") }}
+                  </p>
+                  <p>{{ $t("general.limit") }}</p>
+                  <QuotaCustomLimitInput
+                    :amount="scopeQuotaCustomAmount(source)"
+                    :unit="scopeQuotaCustomUnit(source)"
+                    :aria-label="$t('general.limit')"
+                    @update:amount="(v) => setScopeQuotaCustomAmount(source, v)"
+                    @update:unit="(v) => setScopeQuotaCustomUnit(source, v)"
+                  />
+                </div>
+              </div>
             </SettingsItem>
           </div>
-        </div>
+        </SettingsAccordion>
       </div>
 
       <div v-if="stateUser.permissions.admin">
@@ -138,6 +167,35 @@
         />
       </div>
 
+      <div v-if="stateUser.permissions.admin && loaded" class="settings-items user-edit-hub">
+        <SettingsButton
+          class="item"
+          :name="$t('settings.userEditPreferences')"
+          :description="$t('settings.userDefaultsDescription')"
+          @click="openPreferencesPrompt"
+        />
+        <SettingsButton
+          class="item"
+          :name="$t('settings.userEditTools')"
+          :description="$t('settings.userEditToolsDescription')"
+          @click="openToolsPrompt"
+        />
+        <SettingsButton
+          class="item"
+          :name="$t('settings.userEditSidebarLinks')"
+          :description="$t('sidebar.customizeLinksDescription')"
+          @click="openSidebarLinksPrompt"
+        />
+        <UserGroupsField
+          class="item"
+          v-model="groups"
+          :disabled="!groupsReady"
+          :username="user.username"
+          :description="$t('access.userGroupsDescription')"
+        />
+        <p v-if="ssoGroupSyncApplies" class="group-note">{{ $t("access.groupsOidcNote") }}</p>
+      </div>
+
       <UserDefaultsAccountSection
         v-if="stateUser.permissions.admin && loaded"
         :enforceable="false"
@@ -148,18 +206,6 @@
         :show-require-password-change="user.loginMethod === 'password'"
         respect-enforced-policy
         @account-change="onEditAccountChange"
-      />
-
-      <UserProfilePreferences
-        v-if="stateUser.permissions.admin && loaded"
-        :key="profileLoadKey"
-        v-model="profileSections"
-        :enforced="enforcedPreferences"
-        :default-expanded-section="null"
-        respect-enforced-policy
-        show-extension-inputs
-        :show-thumbnail-master="false"
-        @change="onPreferenceChange"
       />
     </div>
   </div>
@@ -181,26 +227,41 @@
 
 <script>
 import { mutations, state } from "@/store";
-import { usersApi, settingsApi, authApi } from "@/api";
+import { usersApi, settingsApi, authApi, accessApi } from "@/api";
 import ExpandDropdown from "@/components/settings/ExpandDropdown.vue";
 import SourceFilePermissions from "@/components/settings/SourceFilePermissions.vue";
 import SettingsItem from "@/components/settings/SettingsItem.vue";
+import SettingsAccordion from "@/components/settings/SettingsAccordion.vue";
 import ToggleSwitch from "@/components/settings/ToggleSwitch.vue";
+import QuotaCustomLimitInput from "@/components/settings/QuotaCustomLimitInput.vue";
+import SettingsButton from "@/components/settings/SettingsButton.vue";
 import UserDefaultsAccountSection from "@/components/settings/UserDefaultsAccountSection.vue";
-import UserProfilePreferences from "@/components/settings/UserProfilePreferences.vue";
 import PasswordRequirementsHint from "@/components/PasswordRequirementsHint.vue";
+import UserGroupsField from "@/components/settings/UserGroupsField.vue";
 import Errors from "@/views/Errors.vue";
 import { evaluatePasswordPolicy } from "@/utils/passwordPolicy.js";
 import { notify } from "@/notify";
 import { validateLogin } from "@/utils/auth";
 import { globalVars } from "@/utils/constants";
 import { eventBus } from "@/store/eventBus";
-import { getObjectProperty, setObjectProperty } from '@/utils/object.js';
+import { getObjectProperty, setObjectProperty } from "@/utils/object.js";
+import {
+  GB,
+  bytesFromCustomAmount,
+  customAmountFromBytes,
+} from "@/utils/quotaUnits";
 import {
   sectionsFromFlatUser,
   applySectionsToFlatUser,
   isFlatProfileFieldEnforced,
 } from "@/utils/userProfileSections.js";
+import {
+  createUserEditSession,
+  destroyUserEditSession,
+  getUserEditSession,
+  subscribeUserEditSession,
+  updateUserEditSession,
+} from "@/utils/userEditSession.js";
 
 /** Flat user fields editable via admin user edit (matches profile PATCH surface). */
 const PROFILE_SNAPSHOT_FIELDS = [
@@ -227,12 +288,15 @@ const PROFILE_SNAPSHOT_FIELDS = [
   "disableSearchOptions",
   "hideSidebarFileActions",
   "showCopyPath",
+  "showTypeColumn",
+  "showCreationDateColumn",
   "hideFilesInTree",
-  "editorQuickSave",
   "showSelectMultiple",
   "debugOffice",
   "viewMode",
   "gallerySize",
+  "promptRightCloseButton",
+  "newFileTemplate",
 ];
 
 export default {
@@ -241,10 +305,13 @@ export default {
     ExpandDropdown,
     SourceFilePermissions,
     SettingsItem,
+    SettingsAccordion,
     ToggleSwitch,
+    QuotaCustomLimitInput,
+    SettingsButton,
     UserDefaultsAccountSection,
-    UserProfilePreferences,
     PasswordRequirementsHint,
+    UserGroupsField,
     Errors,
   },
   props: {
@@ -283,12 +350,18 @@ export default {
       pendingScopeSelectionContextId: null,
       pendingScopeSourceName: null,
       addingPasskey: false,
+      groups: [],
+      originalGroups: [],
+      groupsReady: false,
+      createdUser: false,
       sourceFilePermissionDefaults: null,
+      sessionUnsubscribe: null,
       editAccount: {
         lockPassword: false,
         requirePasswordChange: false,
         disableSettings: false,
         disableUpdateNotifications: false,
+        showAdvancedProfile: false,
         permissions: {
           admin: false,
           share: false,
@@ -302,6 +375,7 @@ export default {
     await mutations.syncEnforcedUserDefaults();
     await this.fetchData();
     await this.initializeForm();
+    await this.loadGroups();
   },
   mounted() {
     eventBus.on("pathSelected", this.onPathSelectedFromPicker);
@@ -310,6 +384,11 @@ export default {
   beforeUnmount() {
     eventBus.off("pathSelected", this.onPathSelectedFromPicker);
     eventBus.off("pathPickerCancelled", this.onPathPickerCancelled);
+    if (this.sessionUnsubscribe) {
+      this.sessionUnsubscribe();
+      this.sessionUnsubscribe = null;
+    }
+    destroyUserEditSession();
   },
   computed: {
     actor() {
@@ -317,6 +396,9 @@ export default {
     },
     settings() {
       return state.settings;
+    },
+    ssoGroupSyncApplies() {
+      return ["oidc", "ldap", "jwt", "proxy"].includes(this.user.loginMethod);
     },
     isNew() {
       return !this.targetUsername;
@@ -389,6 +471,7 @@ export default {
           this.expandedSourceName = null;
         }
         this.emitUserUpdate();
+        this.syncSessionState();
       },
     },
     loginMethodOptions() {
@@ -433,14 +516,6 @@ export default {
       if (this.globalVars.ldapAvailable) return "ldap";
       return "password"; // fallback
     },
-    profileSections: {
-      get() {
-        return sectionsFromFlatUser(this.profileUser);
-      },
-      set(sections) {
-        applySectionsToFlatUser(this.profileUser, sections);
-      },
-    },
     enforcedPreferences() {
       return state.enforcedUserDefaults || {};
     },
@@ -467,6 +542,72 @@ export default {
     },
   },
   methods: {
+    sourceIndexingDisabled(sourceName) {
+      return Boolean(state.sources.info?.[sourceName]?.indexingDisabled);
+    },
+    scopeMeterOptions(source) {
+      const opts = [
+        { value: "index_scope", label: this.$t("quotas.meterIndexScope") },
+        { value: "accounted", label: this.$t("quotas.meterAccounted") },
+      ];
+      if (this.sourceIndexingDisabled(source.name)) {
+        return opts.filter((o) => o.value === "accounted");
+      }
+      return opts;
+    },
+    ensureScopeQuota(source) {
+      if (!source.quota) {
+        source.quota = {
+          limitBytes: 0,
+          meter: "index_scope",
+          customAmount: 10,
+          customUnit: "gb",
+        };
+      }
+      return source.quota;
+    },
+    scopeQuotaEnabled(source) {
+      return (source.quota?.limitBytes || 0) > 0;
+    },
+    setScopeQuotaEnabled(source, enabled) {
+      const q = this.ensureScopeQuota(source);
+      if (!enabled) {
+        q.limitBytes = 0;
+        return;
+      }
+      if (!q.limitBytes) {
+        q.limitBytes = 10 * GB;
+        q.customAmount = 10;
+        q.customUnit = "gb";
+      }
+      if (this.sourceIndexingDisabled(source.name)) {
+        q.meter = "accounted";
+      }
+    },
+    scopeQuotaMeter(source) {
+      return this.ensureScopeQuota(source).meter || "index_scope";
+    },
+    setScopeQuotaMeter(source, meter) {
+      this.ensureScopeQuota(source).meter = meter;
+    },
+    scopeQuotaCustomAmount(source) {
+      return this.ensureScopeQuota(source).customAmount || 10;
+    },
+    scopeQuotaCustomUnit(source) {
+      return this.ensureScopeQuota(source).customUnit || "gb";
+    },
+    setScopeQuotaCustomAmount(source, value) {
+      this.setScopeQuotaCustom(source, value, this.scopeQuotaCustomUnit(source));
+    },
+    setScopeQuotaCustomUnit(source, unit) {
+      this.setScopeQuotaCustom(source, this.scopeQuotaCustomAmount(source), unit);
+    },
+    setScopeQuotaCustom(source, amount, unit) {
+      const q = this.ensureScopeQuota(source);
+      q.customAmount = Number(amount) || 1;
+      q.customUnit = unit === "mb" ? "mb" : "gb";
+      q.limitBytes = bytesFromCustomAmount(q.customAmount, q.customUnit);
+    },
     cloneUserRecord(user) {
       return JSON.parse(
         JSON.stringify(user ?? { preview: {}, permissions: {}, fileLoading: {} })
@@ -534,6 +675,14 @@ export default {
         };
       }
     },
+    onSourcePermissionChange(sourceName, key, value) {
+      const scope = this.selectedSources.find((entry) => entry.name === sourceName);
+      if (!scope) {
+        return;
+      }
+      scope.permissions = { ...this.sourcePermissionsFor(sourceName), [key]: value };
+      this.markScopePermissionsExplicit(sourceName);
+    },
     markScopePermissionsExplicit(sourceName) {
       const scope = this.selectedSources.find((entry) => entry.name === sourceName);
       if (scope) {
@@ -549,12 +698,6 @@ export default {
         scope.permissions = { ...this.defaultSourceFilePermissions() };
       }
       return scope.permissions;
-    },
-    toggleSourceExpanded(sourceName) {
-      this.expandedSourceName = this.expandedSourceName === sourceName ? null : sourceName;
-    },
-    onSourceExpandToggle(sourceName) {
-      this.toggleSourceExpanded(sourceName);
     },
     sourceBlockTitle(source) {
       return source?.name || "";
@@ -634,6 +777,7 @@ export default {
         permissions: scope?.permissions
           ? { ...scope.permissions }
           : undefined,
+        quota: scope?.quota ? { ...scope.quota } : undefined,
         permissionsExplicit: !!scope?.permissions,
       })) : [];
       if (legacySourcePermissions && typeof legacySourcePermissions === "object") {
@@ -646,6 +790,11 @@ export default {
       for (const entry of normalized) {
         if (!entry.permissions) {
           entry.permissionsExplicit = false;
+        }
+        if (entry.quota?.limitBytes > 0) {
+          const { amount, unit } = customAmountFromBytes(entry.quota.limitBytes);
+          entry.quota.customAmount = amount;
+          entry.quota.customUnit = unit;
         }
       }
       return normalized;
@@ -730,6 +879,7 @@ export default {
         permissions: scope.permissions
           ? { ...scope.permissions }
           : undefined,
+        quota: scope.quota ? { ...scope.quota } : undefined,
         permissionsExplicit: !!scope.permissions,
       }));
 
@@ -740,14 +890,87 @@ export default {
       if (!this.isNew) {
         this.originalSnapshot = JSON.parse(JSON.stringify(this.buildEditableSnapshot()));
       }
+      this.syncSessionState();
+      this.sessionUnsubscribe = subscribeUserEditSession((session) => {
+        this.applySessionState(session);
+      });
       this.loaded = true;
     },
+    syncSessionState() {
+      if (!this.stateUser.permissions.admin) {
+        return;
+      }
+      const payload = {
+        targetUsername: this.targetUsername,
+        user: this.user,
+        profileUser: this.profileUser,
+        selectedSources: this.selectedSources,
+        originalSnapshot: this.originalSnapshot,
+      };
+      if (!getUserEditSession()) {
+        createUserEditSession(payload);
+      } else {
+        updateUserEditSession(payload);
+      }
+    },
+    applySessionState(session) {
+      if (!session || !this.loaded) {
+        return;
+      }
+      if (session.user) {
+        this.user = { ...this.user, ...session.user };
+        this.syncEditAccountForm();
+      }
+      if (session.profileUser) {
+        this.profileUser = JSON.parse(JSON.stringify(session.profileUser));
+        this.profileLoadKey += 1;
+      }
+      if (session.selectedSources) {
+        const sessionSources = JSON.stringify(session.selectedSources);
+        if (sessionSources !== JSON.stringify(this.selectedSources)) {
+          this.selectedSources = JSON.parse(sessionSources);
+        }
+      }
+    },
+    openPreferencesPrompt() {
+      this.syncSessionState();
+      mutations.showPrompt({
+        name: "user-edit-preferences",
+        props: { title: this.$t("settings.userEditPreferences") },
+      });
+    },
+    openToolsPrompt() {
+      this.syncSessionState();
+      mutations.showPrompt({
+        name: "user-edit-tools",
+        props: { title: this.$t("settings.userEditTools") },
+      });
+    },
+    openSidebarLinksPrompt() {
+      this.syncSessionState();
+      mutations.showPrompt({
+        name: "user-edit-sidebar-links",
+        props: { title: this.$t("settings.userEditSidebarLinks") },
+      });
+    },
     buildScopesPayload() {
-      return this.selectedSources.map((source) => ({
-        name: source.name || "",
-        scope: this.normalizeScopeForApi(source.scope),
-        permissions: { ...this.sourcePermissionsFor(source.name) },
-      }));
+      return this.selectedSources.map((source) => {
+        const entry = {
+          name: source.name || "",
+          scope: this.normalizeScopeForApi(source.scope),
+          permissions: { ...this.sourcePermissionsFor(source.name) },
+        };
+        if (source.quota && source.quota.limitBytes > 0) {
+          entry.quota = {
+            id: source.quota.id || "",
+            limitBytes: source.quota.limitBytes,
+            meter: this.sourceIndexingDisabled(source.name)
+              ? "accounted"
+              : (source.quota.meter || "index_scope"),
+          };
+        }
+        return entry;
+      });
     },
     normalizeScopesForCompare(scopes) {
       return [...scopes]
@@ -755,6 +978,7 @@ export default {
           name: scope.name || "",
           scope: this.normalizeScopeForApi(scope.scope),
           permissions: scope.permissions ? { ...scope.permissions } : undefined,
+          quota: scope.quota ? { ...scope.quota } : undefined,
         }))
         .sort((a, b) => a.name.localeCompare(b.name));
     },
@@ -782,12 +1006,17 @@ export default {
         requirePasswordChange: !!this.user.requirePasswordChange,
         disableSettings: !!this.user.disableSettings,
         disableUpdateNotifications: !!this.user.disableUpdateNotifications,
+        showAdvancedProfile: !!this.user.showAdvancedProfile,
         permissions: {
           admin: !!permissions.admin,
           share: !!permissions.share,
           api: !!permissions.api,
           realtime: !!permissions.realtime,
         },
+        toolAccess: this.user.toolAccess ? { ...this.user.toolAccess } : {},
+        sidebarLinks: Array.isArray(this.user.sidebarLinks)
+          ? JSON.parse(JSON.stringify(this.user.sidebarLinks))
+          : [],
         profile: this.buildProfileSnapshot(this.profileUser),
       };
     },
@@ -825,6 +1054,12 @@ export default {
       ) {
         fields.push("disableUpdateNotifications");
       }
+      if (
+        current.showAdvancedProfile !== orig.showAdvancedProfile
+        && !this.enforcedAccount.showAdvancedProfile
+      ) {
+        fields.push("showAdvancedProfile");
+      }
       if (JSON.stringify(current.permissions) !== JSON.stringify(orig.permissions)) {
         const permissionFields = ["admin", "share", "api", "realtime"];
         for (const perm of permissionFields) {
@@ -837,11 +1072,20 @@ export default {
           }
         }
       }
+      if (JSON.stringify(current.toolAccess) !== JSON.stringify(orig.toolAccess)) {
+        fields.push("toolAccess");
+      }
+      if (JSON.stringify(current.sidebarLinks) !== JSON.stringify(orig.sidebarLinks)) {
+        fields.push("sidebarLinks");
+      }
       for (const field of PROFILE_SNAPSHOT_FIELDS) {
         if (isFlatProfileFieldEnforced(this.enforcedPreferences, field)) {
           continue;
         }
-        if (JSON.stringify(getObjectProperty(current.profile, field)) !== JSON.stringify(getObjectProperty(orig.profile, field))) {
+        if (
+          JSON.stringify(getObjectProperty(current.profile, field))
+            !== JSON.stringify(getObjectProperty(orig.profile, field))
+        ) {
           fields.push(field);
         }
       }
@@ -853,6 +1097,7 @@ export default {
       this.editAccount.requirePasswordChange = !!this.user.requirePasswordChange;
       this.editAccount.disableSettings = !!this.user.disableSettings;
       this.editAccount.disableUpdateNotifications = !!this.user.disableUpdateNotifications;
+      this.editAccount.showAdvancedProfile = !!this.user.showAdvancedProfile;
       this.editAccount.permissions = {
         admin: !!p.admin,
         share: !!p.share,
@@ -865,6 +1110,7 @@ export default {
       this.user.requirePasswordChange = this.editAccount.requirePasswordChange;
       this.user.disableSettings = this.editAccount.disableSettings;
       this.user.disableUpdateNotifications = this.editAccount.disableUpdateNotifications;
+      this.user.showAdvancedProfile = this.editAccount.showAdvancedProfile;
       if (!this.user.permissions) {
         this.user.permissions = this.defaultPermissions();
       }
@@ -873,11 +1119,23 @@ export default {
       this.user.permissions.api = this.editAccount.permissions.api;
       this.user.permissions.realtime = this.editAccount.permissions.realtime;
     },
-    onEditAccountChange() {
-      this.applyEditAccountToUser();
-      this.emitUpdate();
+    applyEditAccountField(field, value) {
+      const fieldStr = String(field ?? "");
+      if (!fieldStr) {
+        return;
+      }
+      if (fieldStr.startsWith("permissions.")) {
+        this.editAccount.permissions = {
+          ...this.editAccount.permissions,
+          [fieldStr.slice("permissions.".length)]: value,
+        };
+        return;
+      }
+      this.editAccount[fieldStr] = value;
     },
-    onPreferenceChange() {
+    onEditAccountChange(field, value) {
+      this.applyEditAccountField(field, value);
+      this.applyEditAccountToUser();
       this.emitUpdate();
     },
     deletePrompt() {
@@ -908,9 +1166,54 @@ export default {
         },
       });
     },
+    async loadGroups() {
+      if (!state.user.permissions.admin || this.isNew) {
+        this.groupsReady = true;
+        return;
+      }
+      try {
+        this.groups = (await accessApi.getUserGroups(this.user.username)).groups || [];
+        this.originalGroups = [...this.groups];
+        this.groupsReady = true;
+      } catch (e) {
+        notify.showError(e);
+      }
+    },
+    async saveGroups(username) {
+      if (!state.user.permissions.admin) return;
+      const norm = (g) => JSON.stringify([...(g || [])].sort());
+      if (norm(this.groups) === norm(this.originalGroups)) return;
+      await accessApi.saveUserGroups(username, this.groups);
+      this.originalGroups = [...this.groups];
+      eventBus.emit("groupsChanged");
+    },
     async save(event) {
       event.preventDefault();
+      if (!this.groupsReady) return;
       try {
+        const session = getUserEditSession();
+        if (session) {
+          const newUserCredentials = this.isNew
+            ? {
+                username: this.user.username,
+                password: this.user.password,
+                passwordRef: this.passwordRef,
+              }
+            : null;
+          this.applySessionState(session);
+          if (newUserCredentials) {
+            this.user.username = newUserCredentials.username;
+            if (newUserCredentials.password) {
+              this.user.password = newUserCredentials.password;
+            }
+            if (newUserCredentials.passwordRef) {
+              this.passwordRef = newUserCredentials.passwordRef;
+            }
+          }
+        }
+        if (this.isNew && this.canUpdatePassword) {
+          this.user.password = this.passwordRef;
+        }
         this.applyEditAccountToUser();
         this.applyProfileUserToFormUser();
         // Profile sections carry a stale account snapshot; restore admin-edited account fields.
@@ -939,12 +1242,17 @@ export default {
             );
             return;
           }
-          await usersApi.create(
-            payload,
-            {
-              actorPasswordPromptI18nKey: "prompts.confirmPasswordToSaveUser",
-            }
-          );
+          // Skip creation on a retry after the user was created but a group change failed.
+          if (!this.createdUser) {
+            await usersApi.create(
+              payload,
+              {
+                actorPasswordPromptI18nKey: "prompts.confirmPasswordToSaveUser",
+              }
+            );
+            this.createdUser = true;
+          }
+          await this.saveGroups(payload.username);
           // Emit event to refresh user list
           eventBus.emit('usersChanged');
           // Close the prompt
@@ -952,10 +1260,14 @@ export default {
         } else {
           const fields = this.computeChangedFields();
           if (fields.length === 0) {
+            // Group membership is saved separately from the user fields.
+            await this.saveGroups(payload.username);
+            eventBus.emit('usersChanged');
             mutations.closeTopPrompt();
             return;
           }
           await usersApi.update(payload, fields);
+          await this.saveGroups(payload.username);
           if (payload.username === state.user.username) {
             await validateLogin();
           }
@@ -1082,6 +1394,7 @@ export default {
         source.name === sourceName ? { ...source, scope: path } : source
       );
       this.emitUserUpdate();
+      this.syncSessionState();
     },
     updateUserField(field, value) {
       this.user = setObjectProperty(this.user, field, value);
@@ -1147,6 +1460,15 @@ export default {
 </script>
 
 <style scoped>
+.user-edit-hub {
+  margin-top: 1rem;
+}
+
+.group-note {
+  opacity: 0.75;
+  margin: 0.4em 0 0;
+}
+
 label + .form-flex-group {
   margin-top: 0.35em;
 }
@@ -1183,6 +1505,17 @@ label + .form-flex-group {
   border: 1px solid var(--divider);
   border-radius: var(--borderRadius, 4px);
   margin-top: -0.5em;
+}
+
+.scope-quota-block {
+  margin-top: 1rem;
+}
+
+.scope-quota-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
 }
 
 .scope-path-display {

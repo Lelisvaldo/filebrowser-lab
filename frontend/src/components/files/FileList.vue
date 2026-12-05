@@ -13,9 +13,14 @@
       />
     </div>
 
-    <!-- Current Path Display -->
-    <div v-if="!hidePathChrome && !fileList" aria-label="filelist-path" class="searchContext button clickable">
-      {{ $t('general.path', { suffix: ':' }) }} {{ sourcePath.path }}
+    <!-- Sortable Column Header (opt-in via sortable prop, e.g. destination pickers) -->
+    <div v-if="(!hidePathChrome && !fileList) || sortable || $slots.pinned" class="sticky-header" :class="{ 'header-hidden': headerHidden }">
+      <!-- Current Path Display -->
+      <div v-if="!hidePathChrome && !fileList" aria-label="filelist-path" class="searchContext button clickable">
+        {{ $t('general.path', { suffix: ':' }) }} {{ sourcePath.path }}
+      </div>
+      <slot name="sticky" />
+      <ListingHeader v-if="sortable && !loading" :use-picker-sorting="!fileList" :use-navigation-sorting="!!fileList" />
     </div>
 
     <!-- Loading Spinner -->
@@ -24,17 +29,25 @@
     </div>
 
     <!-- File List -->
-    <div v-else class="listing-items list">
+    <div
+      v-if="!loading"
+      ref="list"
+      class="listing-items list"
+      @contextmenu.capture="snapshotSelection"
+      @touchstart.capture="snapshotSelection"
+    >
       <ListingItem
-        v-for="(item, index) in items"
+        v-for="(item, index) in visibleItems"
         :key="item.path"
         :name="item.name"
         :isDir="item.type === 'directory' || item.originalItem?.isDir"
         :source="item.source"
         :type="item.type"
-        :size="item.originalItem?.size || 0"
+        :size="item.size ?? item.originalItem?.size ?? 0"
         :modified="item.originalItem?.modified || new Date().toISOString()"
+        :created="item.originalItem?.created"
         :index="index"
+        :class="{ 'zebra-row': index % 2 === 1, 'current-item': isCurrentItem(item), 'context-item': isContextItem(item) }"
         :path="item.path"
         :hasPreview="item.originalItem?.hasPreview && item.type !== 'directory' || false"
         :metadata="item.originalItem?.metadata"
@@ -49,6 +62,10 @@
         @click.prevent="(event) => handleItemClick(item, index, event)"
         @dblclick.prevent="(event) => handleItemDblClick(item, index, event)"
       />
+      <h2 v-if="filterQuery && !visibleItems.some((item) => item.name !== '..')" class="no-results">
+        <i class="material-symbols-outlined">search_off</i>
+        <span>{{ $t("tools.advancedSearch.noResults") }}</span>
+      </h2>
     </div>
   </div>
 </template>
@@ -57,6 +74,7 @@
 import { state, mutations, getters } from "@/store";
 import { url } from "@/utils";
 import { resourcesApi } from "@/api";
+import ListingHeader from "@/components/files/ListingHeader.vue";
 import ListingItem from "@/components/files/ListingItem.vue";
 import LoadingSpinner from "@/components/LoadingSpinner.vue";
 import ExpandDropdown from "@/components/settings/ExpandDropdown.vue";
@@ -65,6 +83,7 @@ import { sortedItems } from "@/utils/sort.js";
 export default {
   name: "file-list",
   components: {
+    ListingHeader,
     ListingItem,
     LoadingSpinner,
     ExpandDropdown,
@@ -116,8 +135,16 @@ export default {
       type: Boolean,
       default: false, // If true, only files (not folders) can be selected
     },
+    filterQuery: {
+      type: String,
+      default: "",
+    },
+    sortable: {
+      type: Boolean,
+      default: true,
+    },
   },
-  data: function () {
+  data() {
     const initialSource = this.browseSource || state.req.source;
     // If browsePath is provided, use it; otherwise use current path or root
     let initialPath;
@@ -143,9 +170,39 @@ export default {
       current: window.location.pathname,
       currentSource: initialSource,
       loading: false,
+      headerHidden: false,
+      lastScrollTop: 0,
+      scrollContainer: null,
+      ownsContextMenu: false,
     };
   },
   computed: {
+    /** Sorting config used by sortEntries; follows the picker sort when sortable. */
+    pickerSort() {
+      if (this.fileList) return getters.navigationSorting();
+      return this.sortable ? getters.pickerSorting() : getters.sorting();
+    },
+    isMobile() {
+      return getters.isMobile();
+    },
+    visibleItems() {
+      const query = this.filterQuery.trim().toLowerCase();
+      if (!query) return this.items;
+      return this.items.filter(
+        (item) => item.name === ".." || item.name.toLowerCase().includes(query)
+      );
+    },
+    contextItemPath() {
+      if (state.prompts.length < 2 && !state.prompts.some((prompt) => prompt.name === "ContextMenu")) return null;
+      const entry = state.selected.find((selected) => selected && typeof selected === "object");
+      return entry ? entry.path : null;
+    },
+    currentPromptName() {
+      return getters.currentPromptName();
+    },
+    promptCount() {
+      return state.prompts.length;
+    },
     sourcePath() {
       return { source: this.source, path: this.path };
     },
@@ -191,17 +248,62 @@ export default {
         this.resetToSource(newSource);
       }
     },
+    path() {
+      if (this.filterQuery) {
+        this.$emit("update:filterQuery", "");
+      }
+    },
+    filterQuery() {
+      if (!this.selected) return;
+      const stillVisible = this.visibleItems.some((item) => item.path === this.selected);
+      if (!stillVisible) {
+        this.clearSelection();
+      }
+    },
+    currentPromptName(now) {
+      if (now !== "ContextMenu") return;
+      this.promptsBeforeMenu = this.promptCount - 1;
+      this.ownsContextMenu = !this.$el.closest(".floating-window")?.classList.contains("prompt-behind");
+    },
+    promptCount(count) {
+      if (!this.ownsContextMenu || count > this.promptsBeforeMenu) return;
+      this.ownsContextMenu = false;
+      const previous = this.selectionBeforeMenu;
+      this.selectionBeforeMenu = null;
+      mutations.resetSelected();
+      if (previous?.entries?.length) {
+        for (const entry of previous.entries) {
+          mutations.addSelected(entry);
+        }
+      }
+      if (previous?.multiple) {
+        mutations.setMultiple(true);
+      }
+    },
+    async loading(isLoading) {
+      if (!isLoading && this.fileList) {
+        await this.$nextTick();
+        this.followCurrentItem();
+      }
+    },
+    // Re-sort local items when the picker header changes the sort config
+    async pickerSort() {
+      if (this.sortable || this.fileList) {
+        this.resortItems();
+        if (this.fileList) {
+          await this.$nextTick();
+          this.scrollToCurrentItem();
+        }
+      }
+    },
   },
-  mounted() {
+  async mounted() {
     if (this.fileList) {
-      // When fileList is provided, just display the items
-      this.withLoading(async () => {
-        await new Promise(resolve => setTimeout(resolve, 0));
-        this.fillFromList();
-      });
-    } else if (this.browseShare) {
-      // Browse a specific share
-      this.withLoading(() => resourcesApi.fetchFilesPublic("/", this.browseShare).then(this.fillOptions));
+      this.fillFromList();
+    } else if (this.browseShare || getters.isShare()) {
+      const hash = this.browseShare || getters.shareHash();
+      const startPath = this.browseShare ? "/" : this.path;
+      this.withLoading(() => resourcesApi.fetchFilesPublic(startPath, hash).then(this.fillOptions));
     } else {
       // Normal browse mode: fetch files
       const sourceToUse = this.currentSource;
@@ -219,6 +321,15 @@ export default {
         this.fillOptions(initialReq);
       }
     }
+    this.attachScrollListener();
+    if (this.fileList) {
+      await this.$nextTick();
+      this.followCurrentItem();
+    }
+  },
+  beforeUnmount() {
+    this.scrollContainer?.removeEventListener("scroll", this.handleScroll);
+    this.stopFollowingCurrentItem?.();
   },
   methods: {
     // Helper method to ensure loading spinner shows for minimum 200ms
@@ -329,16 +440,14 @@ export default {
             source: item.source || req.source,
             type: item.type,
             pinned: !!item.pinned,
+            size: item.size,
+            modified: item.modified,
+            created: item.created,
+            metadata: item.metadata,
             originalItem: item,
           });
         }
-        const sorting = getters.sorting();
-        const dirs = entries.filter((item) => item.type === "directory");
-        const files = entries.filter((item) => item.type !== "directory");
-        this.items = [
-          ...sortedItems(dirs, sorting.by, sorting.asc),
-          ...sortedItems(files, sorting.by, sorting.asc),
-        ];
+        this.items = this.sortEntries(entries);
       }
 
       if (this.path !== "/" && this.showFolders) {
@@ -350,7 +459,22 @@ export default {
         });
       }
     },
-    next: function (event) {
+    sortEntries(entries) {
+      const sorting = this.pickerSort;
+      const dirs = entries.filter((item) => item.type === "directory");
+      const files = entries.filter((item) => item.type !== "directory");
+      return [
+        ...sortedItems(dirs, sorting.by, sorting.asc),
+        ...sortedItems(files, sorting.by, sorting.asc),
+      ];
+    },
+    resortItems() {
+      const parentEntry = this.items.find((item) => item.name === "..");
+      const rest = this.items.filter((item) => item.name !== "..");
+      const sorted = this.sortEntries(rest);
+      this.items = parentEntry ? [parentEntry, ...sorted] : sorted;
+    },
+    next(event) {
       // Retrieves the URL of the directory the user
       // just clicked in and fill the options with its
       // content.
@@ -385,7 +509,7 @@ export default {
         void this.withLoading(() => resourcesApi.fetchFiles(sourceToUse, path).then(this.fillOptions));
       } else if (this.browseShare || getters.isShare()) {
         // Browsing a share - use public API
-        const hashToUse = this.browseShare || state.shareInfo?.hash;
+        const hashToUse = this.browseShare || getters.shareHash();
         void this.withLoading(() => resourcesApi.fetchFilesPublic(path, hashToUse).then(this.fillOptions));
       } else {
         this.source = sourceToUse;
@@ -418,16 +542,17 @@ export default {
         this.next(event);
       }
     },
+    /** @param {MouseEvent} event */
     handleItemClick(item, _index, event) {
       event.preventDefault();
       event.stopPropagation();
 
       if (this.fileList) {
+        if (this.isCurrentItem(item)) return;
         this.navigateToItem(item);
         return;
       }
 
-      // Browse mode: single click selects only, emit selected, do not navigate
       const syntheticEvent = {
         currentTarget: {
           dataset: {
@@ -437,11 +562,19 @@ export default {
         preventDefault: () => {},
         stopPropagation: () => {},
       };
+      if (item.name === "..") {
+        if (event.detail > 1 || this.path === item.path) return;
+        this.select(syntheticEvent);
+        this.next(syntheticEvent);
+        return;
+      }
       this.select(syntheticEvent);
     },
+    /** @param {MouseEvent} event */
     handleItemDblClick(item, _index, event) {
       event.preventDefault();
       event.stopPropagation();
+      if (item.name === ".." && (!this.fileList || this.path === item.path)) return;
 
       const syntheticEvent = {
         currentTarget: {
@@ -454,19 +587,30 @@ export default {
       };
       this.next(syntheticEvent);
     },
-    select: function (event) {
+    // ListingItem overwrites state.selected when opening the menu (eg: from quick jump)
+    // this is to restore the previous selection that the previews use for the overflow menu, otherwise would remain undefined.
+    snapshotSelection() {
+      if (this.ownsContextMenu || this.currentPromptName === "ContextMenu") return;
+      this.selectionBeforeMenu = {
+        entries: Array.isArray(state.selected) ? [...state.selected] : [],
+        multiple: state.multiple,
+      };
+    },
+    clearSelection() {
+      this.selected = null;
+      this.selectedSource = null;
+      this.selectedType = null;
+      this.$emit("update:selected", {
+        path: this.current,
+        source: this.source,
+        type: 'directory',
+        isValid: !this.requireFileSelection,
+      });
+    },
+    select(event) {
       const path = event.currentTarget.dataset.path;
-      // If the element is already selected, unselect it.
       if (this.selected === path) {
-        this.selected = null;
-        this.selectedSource = null;
-        this.selectedType = null;
-        this.$emit("update:selected", {
-          path: this.current,
-          source: this.source,
-          type: 'directory',
-          isValid: !this.requireFileSelection,
-        });
+        this.clearSelection();
         return;
       }
       // Otherwise select the element.
@@ -482,7 +626,7 @@ export default {
         isValid: !this.requireFileSelection || isFile,
       });
     },
-    createDir: async function () {
+    async createDir() {
       mutations.showPrompt({
         name: "newDir",
         action: null,
@@ -515,7 +659,7 @@ export default {
       this.selectedSource = null;
       this.selectedType = null;
       if (this.browseShare || getters.isShare()) {
-        const hashToUse = this.browseShare || state.shareInfo?.hash;
+        const hashToUse = this.browseShare || getters.shareHash();
         void this.withLoading(() => resourcesApi.fetchFilesPublic(p, hashToUse).then(this.fillOptions));
       } else {
         void this.withLoading(() => resourcesApi.fetchFiles(source, p).then(this.fillOptions));
@@ -523,7 +667,71 @@ export default {
     },
     fillFromList() {
       const allItems = this.fileList || [];
-      this.items = allItems.filter(item => !item.isDirectory && item.type !== 'directory');
+      const items = allItems.filter(item => !item.isDirectory && item.type !== 'directory');
+      this.items = this.sortEntries(items);
+    },
+    isCurrentItem(item) {
+      return !!this.fileList && !!state.req && item.name === state.req.name;
+    },
+    // Items selected via right click or long press
+    isContextItem(item) {
+      return this.ownsContextMenu && !!this.contextItemPath && item.path === this.contextItemPath;
+    },
+    attachScrollListener() {
+      const el = this.$el.closest(".floating-window > .card-content");
+      if (!el) return;
+      el.addEventListener("scroll", this.handleScroll, { passive: true });
+      this.scrollContainer = el;
+    },
+    handleScroll() {
+      const top = this.scrollContainer.scrollTop;
+      const diff = top - this.lastScrollTop;
+      if (top <= 10 || this.stopFollowingCurrentItem) {
+        this.headerHidden = false;
+      } else if (Math.abs(diff) >= 30) {
+        this.headerHidden = diff > 0;
+      } else {
+        return;
+      }
+      this.lastScrollTop = top;
+    },
+    scrollToCurrentItem() {
+      const current = this.$refs.list?.querySelector(".current-item");
+      if (!current) return null;
+      let container = current.parentElement;
+      while (container && !/(auto|scroll)/.test(getComputedStyle(container).overflowY)) {
+        container = container.parentElement;
+      }
+      if (!container) return null;
+      const itemTop =
+        current.getBoundingClientRect().top - container.getBoundingClientRect().top + container.scrollTop;
+      container.scrollTo({
+        top: itemTop - (container.clientHeight - current.offsetHeight) / 2,
+        behavior: "instant",
+      });
+      return container;
+    },
+    // Keeps the current item centered while the list is still resizing
+    followCurrentItem() {
+      this.stopFollowingCurrentItem?.();
+      const container = this.scrollToCurrentItem();
+      if (!container) return;
+      const observer = new ResizeObserver(() => this.scrollToCurrentItem());
+      observer.observe(container);
+      observer.observe(this.$refs.list);
+      const events = ["wheel", "touchstart", "pointerdown", "keydown"];
+      const timer = setTimeout(() => this.stopFollowingCurrentItem?.(), 1000);
+      this.stopFollowingCurrentItem = () => {
+        observer.disconnect();
+        clearTimeout(timer);
+        for (const name of events) {
+          container.removeEventListener(name, this.stopFollowingCurrentItem);
+        }
+        this.stopFollowingCurrentItem = null;
+      };
+      for (const name of events) {
+        container.addEventListener(name, this.stopFollowingCurrentItem, { passive: true });
+      }
     },
     navigateToItem(item) {
       mutations.closeTopPrompt();
@@ -537,15 +745,74 @@ export default {
 </script>
 
 <style scoped>
+.card-content {
+  --listing-col-gap: 0.5rem;
+  --listing-col-size: 5rem;
+  --listing-col-modified: 8.5rem;
+}
+
+/* a bit of padding after the column inset */
+.sticky-header :deep(.listing-item-header.desktop-view) {
+  padding-right: calc(var(--listing-col-gap) + 0.5em);
+}
+
+.sticky-header :deep(.listing-item-header i) {
+  font-size: 1.2em;
+  margin-left: 0.1em;
+}
+
 /* File picker specific: make non-link items interactive */
 .listing-items :deep(.listing-item.clickable) {
   cursor: pointer;
+}
+
+/* Current file (quick jump) */
+.listing-items :deep(.listing-item.current-item) {
+  background: var(--primaryColor) !important;
+  color: #fff !important;
+}
+
+/* Item that opened the context menu */
+.listing-items :deep(.listing-item.context-item) {
+  background: color-mix(in srgb, var(--primaryColor) 25%, transparent) !important;
 }
 
 /* Highlight selected items with primary color */
 .listing-items :deep(.listing-item.activebutton) {
   background: var(--primaryColor) !important;
   color: #fff !important;
+}
+
+.sticky-header {
+  position: sticky;
+  top: calc(-0.5em - 2px);
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.5em 0;
+  backdrop-filter: blur(8px);
+  transition: transform 0.25s ease, opacity 0.25s ease;
+}
+
+.sticky-header.header-hidden {
+  transform: translateY(-100%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.no-results {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35em;
+  padding-top: 2em;
+  font-size: 1.2em;
+  opacity: 0.6;
+}
+
+.no-results i {
+  font-size: 2.2em;
 }
 
 /* Loading spinner (not part of listing.css) */

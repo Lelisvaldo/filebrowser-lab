@@ -1,6 +1,6 @@
 <template>
   <Tooltip />
-  <div id="login" :class="{ recaptcha: globalVars.recaptcha, 'dark-mode': isDarkMode, 'halloween-theme': eventTheme === 'halloween' }">
+  <div id="login" :class="{ recaptcha: globalVars.recaptcha, 'halloween-theme': eventTheme === 'halloween' }">
     <!-- Halloween Background Elements -->
     <div v-if="eventTheme === 'halloween'" class="halloween-background">
       <!-- Floating Clouds -->
@@ -32,20 +32,32 @@
             </div>
             <div class="field-wrap" :class="{ 'tombstone-field': eventTheme === 'halloween', born: eventTheme === 'halloween' }">
               <span v-if="eventTheme === 'halloween'" class="tombstone-label" aria-hidden="true"></span>
-              <input autofocus class="input" type="text" autocapitalize="off" v-model="username"
+              <input autofocus class="input" type="text" id="username" name="username" autocomplete="username"
+                autocapitalize="off" :spellcheck="false" v-model="username"
                 :placeholder="$t('general.username')" />
             </div>
             <div class="field-wrap" :class="{ 'tombstone-field': eventTheme === 'halloween', died: eventTheme === 'halloween' }">
               <span v-if="eventTheme === 'halloween'" class="tombstone-label" aria-hidden="true"></span>
-              <input class="input" type="password" v-model="password" :placeholder="$t('general.password')" />
+              <input class="input" type="password" id="password" name="password"
+                :autocomplete="createMode ? 'new-password' : 'current-password'"
+                v-model="password" :placeholder="$t('general.password')" />
             </div>
-            <input class="input" v-if="createMode" type="password" v-model="passwordConfirm"
+            <input class="input" v-if="createMode" type="password" id="password-confirm" name="password-confirm"
+              autocomplete="new-password" v-model="passwordConfirm"
               :placeholder="$t('login.passwordConfirm')" />
 
             <div v-if="globalVars.recaptcha" id="globalVars.recaptcha"></div>
-            <input class="button button--block" type="submit"
+            <input class="button button--block" type="submit" :disabled="globalVars.recaptcha && !recaptchaReady"
               :value="createMode ? $t('general.signup') : getLoginButtonValue()" />
-            <p @click="toggleMode" v-if="signup" aria-label="sign up toggle">
+            <p
+              v-if="signup"
+              @click="toggleMode"
+              @keydown.enter.prevent="toggleMode"
+              @keydown.space.prevent="toggleMode"
+              role="button"
+              tabindex="0"
+              aria-label="sign up toggle"
+            >
               {{ createMode ? $t("login.loginInstead") : $t("login.createAnAccount") }}
             </p>
           </div>
@@ -72,30 +84,36 @@
           </linearGradient>
         </defs>
 
+        <!-- Tail (curled, swaying) -->
         <g class="cat-tail">
           <path d="M 138 218 C 186 220 196 172 176 150 C 166 138 170 124 184 128"
             stroke="#0a0a0a" stroke-width="14" fill="none" stroke-linecap="round"/>
         </g>
 
+        <!-- Body and haunch -->
         <path d="M 100 100 C 55 100 38 160 44 205 C 46 224 60 233 76 233 L 124 233 C 140 233 154 224 156 205 C 162 160 145 100 100 100 Z"
           fill="url(#cat-fur)"/>
         <ellipse cx="136" cy="200" rx="26" ry="30" fill="#0e0e10"/>
 
+        <!-- Front legs and paws -->
         <rect x="76" y="168" width="18" height="62" rx="9" fill="#0b0b0c"/>
         <rect x="106" y="168" width="18" height="62" rx="9" fill="#0b0b0c"/>
         <ellipse cx="85" cy="231" rx="14" ry="7" fill="#0b0b0c"/>
         <ellipse cx="115" cy="231" rx="14" ry="7" fill="#0b0b0c"/>
         <path d="M 100 150 L 100 228" stroke="#1d1d20" stroke-width="1.5"/>
 
+        <!-- Ears -->
         <path d="M 62 54 L 56 12 L 92 38 Z" fill="#0a0a0a"/>
         <path d="M 138 54 L 144 12 L 108 38 Z" fill="#0a0a0a"/>
         <path d="M 65 45 L 62 25 L 80 38 Z" fill="#2b1206"/>
         <path d="M 135 45 L 138 25 L 120 38 Z" fill="#2b1206"/>
 
+        <!-- Head with cheek tufts -->
         <ellipse cx="100" cy="72" rx="43" ry="36" fill="url(#cat-fur)"/>
         <path d="M 58 78 L 47 92 L 66 91 Z" fill="#0a0a0a"/>
         <path d="M 142 78 L 153 92 L 134 91 Z" fill="#0a0a0a"/>
 
+        <!-- Eyes: glowing almond with a slit pupil that wanders -->
         <g class="cat-eye">
           <path d="M 68 70 Q 82 56 96 70 Q 82 84 68 70 Z" fill="#ffb21a"/>
           <g clip-path="url(#cat-eye-clip-l)">
@@ -109,6 +127,7 @@
           <circle cx="123" cy="66" r="1.8" fill="#fff" opacity="0.85"/>
         </g>
 
+        <!-- Nose, mouth, whiskers -->
         <path d="M 95 86 L 105 86 L 100 92 Z" fill="#5a2a33"/>
         <path d="M 100 92 Q 95 99 88 95 M 100 92 Q 105 99 112 95" stroke="#3a3a3f" stroke-width="1.6" fill="none" stroke-linecap="round"/>
         <g stroke="#9a9aa2" stroke-width="1.2" opacity="0.7" stroke-linecap="round">
@@ -196,11 +215,10 @@
       </svg>
     </div>
   </div>
-  <prompts :class="{ 'dark-mode': isDarkMode }"></prompts>
+  <prompts></prompts>
 </template>
 
 <script>
-import router from "@/router";
 import { mutations, state, getters } from "@/store";
 import Prompts from "@/components/prompts/Prompts.vue";
 import { authApi } from "@/api";
@@ -213,6 +231,40 @@ import HelpTooltipIcon from "@/components/HelpTooltipIcon.vue";
 import Tooltip from "@/components/Tooltip.vue";
 import LoadingSpinner from "@/components/LoadingSpinner.vue";
 import HalloweenLightning from "@/components/HalloweenLightning.vue";
+
+function loadRecaptcha(onReady, onError) {
+  if (typeof window.grecaptcha !== "undefined") {
+    onReady();
+    return;
+  }
+  const host = globalVars.recaptchaHost; // commonly https://www.google.com/recaptcha/api.js
+  if (!/^https:\/\//i.test(host)) { // Backend should already have filtered non-https URLs but we filter it here too just in case
+    onError(new Error(`the configured recaptcha host is not a valid https URL`));
+    return;
+  }
+  const existing = document.querySelector(`script[src="${host}"]`);
+  if (!existing) {
+    const script = document.createElement("script");
+    script.src = host;
+    script.async = true;
+    script.defer = true;
+    script.onerror = () => onError(new Error('Failed to load recaptcha script'));
+    document.head.appendChild(script);
+  }
+  const startedAt = Date.now();
+  const waitForRecaptcha = () => {
+    if (typeof window.grecaptcha !== "undefined") {
+      onReady();
+      return;
+    }
+    if (Date.now() - startedAt > 15000) {
+      onError(new Error("recaptcha loading timed out"));
+      return;
+    }
+    setTimeout(waitForRecaptcha, 100);
+  };
+  waitForRecaptcha();
+}
 
 export default {
   name: "login",
@@ -245,10 +297,21 @@ export default {
     username: "",
     password: "",
     recaptcha: globalVars.recaptcha,
+    recaptchaReady: false,
+    recaptchaId: null,
     passwordConfirm: "",
     loginURL: `${globalVars.baseURL}api/auth/oidc/login`,
     inProgress: false,
   }),
+  watch: {
+    // To render a new captcha whenever the login form is re-created (which can happen with wrong credentials)
+    async inProgress(isInProgress, wasInProgress) {
+      if (!globalVars.recaptcha || !wasInProgress || isInProgress) return;
+      this.recaptchaReady = false;
+      await this.$nextTick();
+      this.renderRecaptcha();
+    },
+  },
   mounted() {
     syncDocumentTheme(this.isDarkMode);
     if (state.route.query.redirect) {
@@ -263,13 +326,22 @@ export default {
       }
     }
     if (!globalVars.recaptcha) return;
-    window.globalVars.recaptcha.ready(() => {
-      window.globalVars.recaptcha.render("globalVars.recaptcha", {
-        sitekey: globalVars.globalVars.recaptchaKey,
-      });
-    });
+    loadRecaptcha(
+      () => this.renderRecaptcha(),
+      (err) => console.error("recaptcha failed to load:", err)
+    );
   },
   methods: {
+    renderRecaptcha() {
+      const container = document.getElementById("globalVars.recaptcha");
+      if (!container) return;
+      window.grecaptcha.ready(() => {
+        this.recaptchaId = window.grecaptcha.render(container, {
+          sitekey: globalVars.recaptchaKey,
+        });
+        this.recaptchaReady = true;
+      });
+    },
     getOrLabel() {
       return this.$t("general.or").toUpperCase();
     },
@@ -321,9 +393,13 @@ export default {
 
       let captcha = "";
       if (globalVars.recaptcha) {
-        captcha = window.gglobalVars.recaptcha.getResponse();
+        if (!this.recaptchaReady) {
+          this.inProgress = false;
+          return;
+        }
+        captcha = window.grecaptcha.getResponse(this.recaptchaId);
         if (captcha === "") {
-          this.error = this.$t("login.wrongCredentials");
+          this.error = this.$t("login.recaptchaRequired");
           this.inProgress = false;
           return;
         }
@@ -348,7 +424,7 @@ export default {
         }
         await authApi.login(this.username, this.password, captcha);
         await initAuth();
-        void router.push({ path: redirect });
+        window.location.replace(postLoginRedirectForServer(redirect, globalVars.baseURL));
       } catch (e) {
         console.log(e);
         this.inProgress = false;
@@ -404,7 +480,7 @@ export default {
           try {
             await authApi.beginPasskeyLogin(this.username, this.password);
             await initAuth();
-            void router.push({ path: redirect });
+            window.location.replace(postLoginRedirectForServer(redirect, globalVars.baseURL));
           } catch (passkeyErr) {
             this.error = passkeyErr.message;
             this.inProgress = false;
@@ -433,24 +509,23 @@ export default {
 }
 
 .login-brand {
-  padding: 0em !important;
-  padding-bottom: 0 !important;
-  padding-top: 0.5em !important;
+  padding: 0;
+  padding-top: 0.5em;
   display: flex;
-  align-content: center;
-  justify-content: center;
+  place-content: center center;
   align-items: center;
 }
 
 .brand-text {
-  padding: 1em !important;
-  padding-top: 0.9em !important;
+  padding: 1em;
+  padding-top: 0.9em;
+  color: var(--textPrimary);
 }
 
 .login-brand i {
-  font-size: 5em !important;
-  padding-top: 0em !important;
-  padding-bottom: 0em !important;
+  font-size: 5em;
+  padding-top: 0;
+  padding-bottom: 0;
 }
 
 .login-icon {
@@ -460,12 +535,12 @@ export default {
 }
 
 .password-entry {
-  padding: 0em !important;
+  padding: 0;
   width: 100%;
 }
 
 .direct-login {
-  display: flex !important;
+  display: flex;
   justify-content: center;
 }
 
@@ -482,11 +557,8 @@ export default {
   position: absolute;
   width: 2em;
   height: 1px;
-
   top: 24px;
-
   background-color: #aaa;
-
   content: "";
 }
 
@@ -498,11 +570,16 @@ export default {
   right: 0;
 }
 
-.wrong-login {
+.password-entry .wrong-login {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0.5em 1em;
+  padding: .5em;
+  background: var(--red);
+  color: #fff;
+  text-align: center;
+  animation: .2s opac forwards;
+  margin-bottom: 0.5em;
 }
 
 .login-spinner-wrapper {
@@ -515,9 +592,8 @@ export default {
 .loginOptions {
   text-align: center;
   display: flex;
-  align-content: center;
+  place-content: center center;
   align-items: center;
-  justify-content: center;
   overflow: hidden;
   flex-direction: column;
 }
@@ -539,6 +615,7 @@ export default {
   left: 0;
   width: 100%;
   height: 100%;
+  background: var(--background);
 }
 
 #login h1 {
@@ -562,15 +639,6 @@ export default {
 
 #login #recaptcha {
   margin: .5em 0 0;
-}
-
-.wrong-login {
-  background: var(--red) !important;
-  color: #fff;
-  padding: .5em;
-  text-align: center;
-  animation: .2s opac forwards;
-  margin-bottom: 0.5em;
 }
 
 @keyframes opac {

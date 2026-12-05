@@ -43,11 +43,15 @@
     "requestTimedOut": "İstek zaman aşımına uğradı. Ağ ayarlarınızı veya ters proxy ayarlarınızı kontrol edin."
   },
   "files": {
+    "sortByCreationTime": "Oluşturma zamanına göre sırala",
+    "creationTime": "Oluşturma zamanı",
+    "emptyFile": "Boş dosya",
     "lastModified": "Son değiştirilme{suffix}",
     "multipleSelectionEnabled": "Çoklu seçim etkin",
     "sortByLastModified": "Güncelleme tarihine göre sırala",
     "sortByName": "İsme göre sırala",
     "sortBySize": "Boyuta göre sırala",
+    "sortByType": "Türe göre sırala",
     "noPreview": "Bu dosya için önizleme kullanılamıyor.",
     "noDownloadAccess": "İndirme mevcut değil.",
     "newFile": "Yeni dosya{suffix}",
@@ -115,10 +119,10 @@
     "el": "Ελληνικά",
     "en": "English",
     "es": "Español",
+    "eu": "Euskara",
     "fr": "Français",
     "he": "עברית",
     "hu": "Magyar",
-    "is": "Icelandic",
     "it": "Italiano",
     "ja": "日本語",
     "ko": "한국어",
@@ -146,12 +150,17 @@
     "failedLogin": "Giriş yapılamadı",
     "invalidCredentials": "Geçersiz kimlik bilgileri sağlandı",
     "passkeyLogin": "Geçiş Anahtarını Kullan",
+    "recaptchaRequired": "Recaptcha doğrulaması gerekli",
     "requirePasswordChangeTitle": "Şifrenizi değiştirin",
     "requirePasswordChangeInstructions": "Devam etmeden önce yeni bir şifre belirlemelisiniz.",
     "requirePasswordChangeSuccess": "Şifre güncellendi. Artık oturum açtınız.",
     "requirePasswordChangeMustDiffer": "Yeni şifreniz, mevcut şifrenizden farklı olmalıdır"
   },
   "prompts": {
+    "noTemplate": "Şablonunuz boş!",
+    "newFileTemplate": "Yeni dosya şablonu",
+    "newFileTemplateMessage": "Buraya yeni dosya adları ekleyin, bunlar bağlam menüsünde yeni dosya oluşturmak için şablon olarak kullanılacaktır!",
+    "newFileTemplatePlaceholder": "Uzantılı bir dosya adı girin",
     "deleteMessageSingle": "Bu dosyayı/klasörü silmek istediğinizden emin misiniz?",
     "deleteTitle": "Dosyaları sil",
     "displayName": "Görünen Ad:",
@@ -221,7 +230,6 @@
     "selectPath": "Yol Seçin",
     "renameSuccess": "Öğe başarıyla yeniden adlandırıldı!",
     "newFileSuccess": "Dosya başarıyla oluşturuldu!",
-    "moveFailed": "Taşıma başarısız",
     "operationFailed": "İşlem başarısız oldu",
     "partialSuccess": "Bazı işlemler başarısız oldu: {succeeded} başarılı, {failed} başarısız",
     "renameFailed": "Öğenin adı değiştirilemedi",
@@ -235,6 +243,15 @@
     "unarchiveMessage": "Arşivin nereye çıkarılacağını seçin.",
     "unarchiveDestination": "Şuraya çıkar:",
     "unarchiveSuccess": "Arşiv başarıyla çıkarıldı!",
+    "zipFilenameEncoding": "Filename encoding",
+    "zipEncodingLoading": "Checking ZIP filenames…",
+    "zipEncodingError": "Could not read the ZIP filename preview.",
+    "zipEncodingRetry": "Retry preview",
+    "zipEncodingChoose": "Choose an encoding",
+    "zipEncodingSuggested": "suggested",
+    "zipEncodingHint": "Check the filenames below before extracting. Suggestions may be incorrect; ZIP Unicode metadata takes precedence.",
+    "zipFilenamePreview": "Filename preview",
+    "zipEncodingUnavailable": "No supported encoding can decode all filenames in this ZIP.",
     "downloadFailed": "Yığın indirme başarısız oldu - bu tekrarlanırsa yığın boyutunu küçültmeyi deneyin: {message}",
     "confirmPasswordToSaveUser": "Bu kullanıcı değişikliklerini kaydetmek için mevcut şifrenizi girin."
   },
@@ -309,6 +326,11 @@
     "disableUserSettings": "Kullanıcı ayarları sayfasını devre dışı bırak",
     "userDefaultFieldLockedFromConfig": "Bu varsayılan ayar, yapılandırma dosyasında belirlenmiştir ve buradan değiştirilemez.",
     "sourceAccessDefaultsHelp": "Kaynaklara ve yeni kullanıcılara uygulanan varsayılan dosya izinleri. \"Uygula\" seçeneği, yönetici olmayan tüm kullanıcılar için bir değeri kilitler.",
+    "editAsYaml": "YAML olarak düzenle",
+    "userEditPreferences": "Kullanıcı tercihleri",
+    "userEditTools": "Araçlara erişim",
+    "userEditToolsDescription": "Bu kullanıcının hangi araçlara erişebileceğini ayarlayın",
+    "userEditSidebarLinks": "Kenar çubuğu bağlantıları",
     "passwordRequirementsMatch": "Şifreler eşleşiyor",
     "passwordRequirementsMinLength": "En az {min} karakter",
     "requirePasswordChange": "Bir sonraki oturum açılışında şifre değişikliği zorunluluğu"
@@ -332,10 +354,7 @@
     "linkUrl": "Bağlantı URL'si",
     "linkUrlPlaceholder": "URL veya yol girin (örn. /files/path veya https://example.com)",
     "linkIcon": "Bağlantı Simgesi",
-    "linksUpdatedSuccess": "Kenar çubuğu bağlantıları başarıyla güncellendi!",
-    "linksUpdateFailed": "Kenar çubuğu bağlantıları güncellenemedi",
     "sourceNotAccessible": "Bu kaynak artık sizin için erişilebilir değil",
-    "noLinksYet": "Henüz yapılandırılmış bağlantı yok. İlk bağlantınızı aşağıya ekleyin.",
     "customizeShareLinksDescription": "Bu paylaşım için kenar çubuğunda gösterilen bağlantıları özelleştirin. Yeniden sıralamak için sürükleyip bırakın.",
     "editLink": "Bağlantıyı Düzenle",
     "selectShare": "Paylaşım Seç",
@@ -344,7 +363,6 @@
     "pickIcon": "Bir Simge Seçin",
     "pickIconDescription": "Material Icons kitaplığından bir simge arayın ve seçin",
     "linkIconPlaceholder": "İsteğe bağlı olarak bir Material simge adı belirtin",
-    "switchMode": "Kenar çubuğu modunu değiştir",
     "showIndexedUsageDescription": "Kaynaktaki dizinlenmiş dosyalardan hesaplanan kullanım çubuğunu görüntüleyin.",
     "showDiskUsageDescription": "İşletim sistemi tarafından bildirilen disk/bölüm boyutundan kullanım çubuğunu görüntüleyin. Bu boyut büyük olasılıkla daha büyük olacaktır ve dizine eklenmemiş dosyaları da içerir.",
     "usageTextDisplay": "Hangi kullanım metni görüntülenmelidir?",
@@ -353,6 +371,12 @@
     "dividerNamePlaceholder": "Ayırıcı metin (bir çizgi göstermek için boş bırakın)",
     "showIndexedUsage": "Kullanımı dizinlenmiş haliyle göster",
     "showDiskUsage": "Disk/bölüm tarafından bildirilen kullanım miktarını göster",
+    "sidebarLinkDefaults": "Kenar çubuğu bağlantılarının varsayılan ayarları",
+    "sidebarLinkDefaultsDescription": "Tüm kullanıcılar için varsayılan ve zorunlu kenar çubuğu bağlantılarını yapılandırın.",
+    "sidebarLinkDefaultsHelp": "Bunlar, tüm yeni kullanıcılar için eklenecek varsayılan bağlantılardır. Bir bağlantıyı zorunlu kılarsanız, bu bağlantı tüm kullanıcılar için eklenecek ve yönetici olmayan kullanıcılar tarafından kaldırılamayacaktır.",
+    "sidebarLinkDefaultSourceHelp": "Bu, yalnızca kullanıcının bu kaynağa erişimi olması durumunda geçerlidir.",
+    "sidebarLinkDefaultsYamlInvalid": "YAML geçersiz. Biçimi kontrol edin ve tekrar deneyin.",
+    "switchMode": "Bağlantılar ile gezinme ağacı arasında geçiş yap",
     "rootFilesystemOnly": "Disk kullanımını kaynak dosya sistemiyle sınırla",
     "rootFilesystemOnlyDescription": "Etkinleştirildiğinde, yalnızca kaynak yolunu içeren dosya sistemi raporlanır. Devre dışı bırakıldığında (varsayılan), disk toplamına kaynak yolunun altına bağlanmış dosya sistemleri de dahil edilir; ZFS veri kümeleri gibi paylaşımlı havuzlar ise yalnızca bir kez sayılır."
   },
@@ -424,7 +448,9 @@
     "selectBannerImage": "Afiş görselini seç",
     "selectFaviconImage": "Favicon görselini seç",
     "deleteFailed": "Paylaşım silinemedi",
-    "readOnlySourceNotice": "Bu kaynak salt okunurdur. Yükleme paylaşımları ve dosyaları değiştiren izinler devre dışı bırakılmıştır."
+    "readOnlySourceNotice": "Bu kaynak salt okunurdur. Yükleme paylaşımları ve dosyaları değiştiren izinler devre dışı bırakılmıştır.",
+    "shareDefaults": "Varsayılan ayarları paylaş",
+    "shareDefaultsDescription": "Yeni paylaşımlar için varsayılan paylaşım seçeneklerini yapılandırın ve yönetici olmayan kullanıcılar için ilkeleri uygulayın."
   },
   "api": {
     "createdAt": "Oluşturuldu:",
@@ -477,6 +503,8 @@
     "passwordRequiredForGeneration": "Kimlik doğrulayıcı kodu oluşturmak için parolanız gereklidir."
   },
   "general": {
+    "import": "İçe Aktar",
+    "export": "Dışa Aktar",
     "name": "İsim{suffix}",
     "path": "Yol{suffix}",
     "user": "Kullanıcı{suffix}",
@@ -528,6 +556,8 @@
     "verify": "Doğrula{suffix}",
     "close": "Kapat{suffix}",
     "copy": "Kopyala{suffix}",
+    "paste": "Yapıştır",
+    "cut": "Kes",
     "create": "Oluştur{suffix}",
     "delete": "Sil{suffix}",
     "download": "İndir{suffix}",
@@ -629,26 +659,52 @@
     "viewFiles": "Dosyaları görüntüleme ve listeleme",
     "source": "{prefix}Kaynak{suffix}",
     "sources": "{prefix}Kaynaklar{suffix}",
-    "enforce": "Uygula{suffix}"
+    "enforce": "Uygula{suffix}",
+    "limit": "Sınır{suffix}",
+    "remove": "Kaldır{suffix}",
+    "saved": "Kaydedildi{suffix}",
+    "removed": "Kaldırıldı{suffix}",
+    "back": "Geri{suffix}"
   },
   "access": {
+    "access": "Erişim",
     "rules": "Erişim kuralları",
     "deny": "Reddet",
     "allow": "İzin ver",
     "allowDeny": "İzin Ver / Reddet",
     "userGroup": "Kullanıcı/Grup",
-    "enterName": "Kullanıcı veya grup adını girin",
-    "deleted": "Erişim kuralı silindi!",
-    "added": "Erişim kuralı eklendi!",
     "accessManagement": "Erişim Yönetimi",
     "totalDenied": "Reddedildi",
     "totalAllowed": "İzin verildi",
     "all": "Tümünü Reddet",
     "defaultBehaviorDescription": "Bu, bir kullanıcı belirli erişim kurallarının bulunmadığı bir yola erişmeye çalıştığında ne olacağını gösterir. 'İzin ver' kullanıcıların varsayılan olarak erişebileceği, 'Reddet' ise açıkça izin verilmediği sürece kullanıcıların varsayılan olarak engellendiği anlamına gelir.",
     "defaultBehavior": "Varsayılan eylem{suffix}",
-    "deletedCascade": "Erişim kuralları yoldan ve tüm alt yollardan silindi!",
     "cascadeDelete": "Yinelemeli Silme",
-    "cascadeDeleteDescription": "Etkinleştirildiğinde, bir erişim kuralı silindiğinde tüm alt dizinlerden de kaldırılır. Bu, bir kullanıcıyı veya grubu tüm dizin ağacından tamamen kaldırmanıza olanak tanır."
+    "cascadeDeleteDescription": "Etkinleştirildiğinde, bir erişim kuralı silindiğinde tüm alt dizinlerden de kaldırılır. Bu, bir kullanıcıyı veya grubu tüm dizin ağacından tamamen kaldırmanıza olanak tanır.",
+    "hasRules": "Erişim kuralları yapılandırıldı",
+    "manageDescription": "Bu yol için açık erişim kuralları.",
+    "groups": "Gruplar",
+    "newGroup": "Yeni grup",
+    "editGroup": "Grubu düzenle",
+    "groupName": "Grup adı",
+    "userGroups": "Gruplar",
+    "groupMembers": "Üyeler",
+    "deleteGroupConfirm": "\"{name}\" grubu silinsin mi? Tüm erişim kurallarından da kaldırılacaktır.",
+    "groupsOidcNote": "OIDC ile senkronize edilen grupların üyeleri, bu kullanıcılar her oturum açtığında kimlik sağlayıcısından sıfırlanır.",
+    "userGroupsDescription": "Bu kullanıcının üyesi olduğu gruplar",
+    "membersCount": "Üyeler: {count}",
+    "userGroupsCount": "Gruplar: {count}",
+    "groupNameRequired": "Grup adı zorunludur.",
+    "groupNameTooShort": "Group name must be at least {min} characters.",
+    "groupNameTooLong": "Grup adı en fazla {max} karakterden oluşmalıdır.",
+    "groupNameInvalid": "Grup adı, kontrol karakterleri içermemelidir.",
+    "groupExists": "Bu isimde bir grup zaten mevcut.",
+    "selectEntities": "Seç",
+    "selectUser": "Kullanıcı seçin",
+    "selectUsers": "Kullanıcıları seçin",
+    "selectGroup": "Grubu seçin",
+    "selectGroups": "Grupları seçin",
+    "refineSearch": "{count} 'daki ilk eşleşmeler gösteriliyor. Daha fazlasını görmek için aramanızı daraltın."
   },
   "fileLoading": {
     "title": "Yüklemeler & İndirmeler",
@@ -660,7 +716,9 @@
     "clearAllDescription": "Tamamlananları temizle düğmesi hata, duraklatılmış ve çakışma durumları da dahil olmak üzere bitmiş durumdaki tüm yüklemeleri temizler.",
     "uploadSettings": "Yükleme Ayarları",
     "downloadChunkSizeMb": "MB cinsinden indirme yığın boyutu",
-    "downloadChunkSizeMbHelp": "Parçalı indirmeler için yığın boyutu. Bu boyuttan daha büyük dosyalar, zaman aşımı sorunlarını (örn. Cloudflare 524 hataları) önlemek için parçalar halinde indirilecektir. 0 olarak ayarlamak yığın indirmeleri devre dışı bırakır."
+    "downloadChunkSizeMbHelp": "Parçalı indirmeler için yığın boyutu. Bu boyuttan daha büyük dosyalar, zaman aşımı sorunlarını (örn. Cloudflare 524 hataları) önlemek için parçalar halinde indirilecektir. 0 olarak ayarlamak yığın indirmeleri devre dışı bırakır.",
+    "uploadStallTimeoutSeconds": "Yükleme takılma zaman aşımı (saniye)",
+    "uploadStallTimeoutSecondsHelp": "Bir yüklemenin duraklatılmadan önce hiç ilerleme olmadan geçebileceği saniye sayısı. Yavaş veya kararsız bağlantılarda ya da dosyalar yavaş disklerden okunurken artırın. 1'den küçük değerler varsayılan 10 saniyeyi kullanır."
   },
   "colors": {
     "red": "kırmızı",
@@ -671,6 +729,12 @@
     "orange": "turuncu"
   },
   "profileSettings": {
+    "showTypeColumn": "Tür sütununu göster",
+    "showTypeColumnDescription": "Ana listede liste ve kompakt görünümlerde Tür sütununu göster.",
+    "showCreationDateColumn": "Oluşturma tarihi sütununu göster",
+    "showCreationDateColumnDescription": "Ana listede liste ve kompakt görünümlerde Oluşturma tarihi sütununu göster.",
+    "promptRightCloseButton": "Bildirim kapatma düğmesini sağda göster",
+    "promptRightCloseButtonDescription": "Bildirimlerin kapatma düğmesini sol yerine sağ tarafta göster",
     "hideFileExt": "Belirli dosyaları gizle (uzantıya göre)",
     "hideFileExtDescription": "Boşlukla ayrılmış dosya uzantıları listesi. Bu alana girilen uzantılar tüm kullanıcı arayüzünden (görsel olarak, liste veya Dosya Ağacı gibi) gizlenecektir — Hâlâ erişilebilir durumdadırlar.",
     "preferEditorForMarkdown": "Markdown dosyaları için önce düzenleyiciyi tercih et",
@@ -686,7 +750,6 @@
     "showQuickDownloadDescription": "Anında indirmek için tıklanabilecek her dosya öğesinde hızlı erişim için indirme simgesini gösterin.",
     "disableUpdateNotifications": "Bildirim güncellemesini göstermeyi devre dışı bırak",
     "disableUpdateNotificationsDescription": "Kenar çubuğunda yönetici kullanıcılar için gösterilen güncelleme bildirim başlığını devre dışı bırakın.",
-    "disableHideSidebar": "Dosyaları önizlerken veya düzenlerken kenar çubuğunu açık tut",
     "disableHideSidebarDescription": "Etkinleştirildiğinde, dosyaları önizlerken veya düzenlerken kenar çubuğu otomatik olarak gizlenmez.",
     "autoplayMedia": "Medya dosyalarını görüntülerken otomatik oynat",
     "autoplayMediaDescription": "Medya dosyalarını görüntülerken otomatik oynat. Bu yalnızca dosya bir medya dosyasıysa çalışacaktır.",
@@ -698,8 +761,6 @@
     "hideSidebarFileActions": "Kenar çubuğundaki dosya eylemleri düğmesini gizle",
     "deleteWithoutConfirming": "Dosyaları onay istemi olmadan sil",
     "deleteWithoutConfirmingDescription": "Dosyaları onay istemi olmadan silin. Bu yalnızca dosya bir medya dosyasıysa çalışacaktır.",
-    "editorQuickSave": "Düzenleyicide hızlı kaydetme düğmesi",
-    "editorQuickSaveDescription": "Metin düzenleyici her zaman kaydet simgesini gösterecek ve diğer eylemleri gizleyecektir",
     "previewOfficeDescription": "Liste görünümünde ofis dosya türleri için küçük resimleri göster",
     "disableThumbnailPreviews": "Belirli dosya uzantıları için küçük resimleri devre dışı bırak",
     "disableThumbnailPreviewsDescription": "Küçük resim önizlemelerinin devre dışı bırakılacağı dosya uzantılarının boşluk bırakılarak ayrılmış listesi (örn. '.txt .html').",
@@ -748,15 +809,101 @@
     "defaultViewMode": "Varsayılan görüntüleme modu",
     "defaultViewModeDescription": "Yeni tarayıcılarda veya cihazlarda ilk görüntüleme modu. Yerel olarak önceden kaydedilmiş görüntüleme tercihlerini geçersiz kılmaz.",
     "defaultGallerySize": "Varsayılan küçük resim boyutu",
-    "defaultGallerySizeDescription": "Yeni tarayıcılarda veya cihazlarda galerinin veya listenin başlangıçtaki küçük resim ölçeği (1–9). Yerel olarak önceden kaydedilmiş boyutları geçersiz kılmaz."
+    "defaultGallerySizeDescription": "Yeni tarayıcılarda veya cihazlarda galerinin veya listenin başlangıçtaki küçük resim ölçeği (1–9). Yerel olarak önceden kaydedilmiş boyutları geçersiz kılmaz.",
+    "disableHideSidebar": "Kenar çubuğunu her zaman göster",
+    "showAdvancedProfile": "Gelişmiş profil ayarlarını göster",
+    "showAdvancedProfileDescription": "Basitleştirilmiş profil görünümü yerine, kenar çubuğunda kategorilere ayrılmış profil ayarlarını göster.",
+    "accountOptions": "Hesap seçenekleri"
   },
   "editor": {
+    "stats": {
+      "lines": "{count} satır",
+      "words": "{count} kelime",
+      "chars": "{count} karakter"
+    },
+    "settings": {
+      "title": "Düzenleyici Ayarları",
+      "keybinding": {
+        "label": "Klavye Kısayolları",
+        "description": "Tercih ettiğiniz klavye kısayollarını ayarlayın!",
+        "ace": "Ace",
+        "vim": "Vim",
+        "emacs": "Emacs",
+        "sublime": "Sublime",
+        "vscode": "VSCode"
+      },
+      "overscroll": {
+        "label": "Aşırı Kaydırma",
+        "description": "Düzenleyicinin içeriğin sonunu ne kadar geçebileceği",
+        "none": "Hiçbiri",
+        "half": "Yarım",
+        "full": "Tam"
+      },
+      "tabSize": {
+        "label": "Sekme Boyutu",
+        "description": "'TAB' tuşunun varsayılan olarak kaç boşluk yapması gerektiği"
+      },
+      "showIndentGuides": "Girinti Kılavuzlarını Göster",
+      "showIndentGuidesDescription": "Girinti kılavuzlarını gösterir, iç içe kod düzenlerken daha iyi yönlendirme sağlar",
+      "showGutter": "Kenar Boşluğunu Göster",
+      "showGutterDescription": "Satır numaralarının solda bulunduğu kap",
+      "fixedGutterWidth": "Sabit Kenar Boşluğu Genişliği",
+      "fixedGutterWidthDescription": "Kapalıyken, dosyadaki satır sayısına bağlı olarak kaydırma sırasında kenar boşluğu boyutunu kademeli olarak artırır",
+      "showLineNumbers": "Satır Numaralarını Göster",
+      "showLineNumbersDescription": "Soldaki kenar boşluğunda satır numaralarını gösterir, kenar boşluğunun kendisini gizlemez",
+      "relativeLineNumbers": "Göreceli Satır Numaraları",
+      "relativeLineNumbersDescription": "Satır numaralarını imlecin geçerli konumuna göre gösterir",
+      "customScrollbar": "Özel kaydırma çubuğu",
+      "customScrollbarDescription": "Tarayıcının yerel kaydırma çubuğunu Ace'in yerleşik olanıyla değiştir",
+      "wrapContent": "Düzenleyicide uzun satırları kaydır",
+      "wrapContentDescription": "Düzenleyici içeriğini kaydırarak çok uzun satırların her zaman görünür kalmasını sağlar",
+      "indentedSoftWrap": "Girintili yumuşak kaydırma",
+      "indentedSoftWrapDescription": "Bu etkinleştirildiğinde, kaydırılan metnin başına girinti ekler",
+      "autocompletion": "Otomatik tamamlama",
+      "autocompletionDescription": "Manuel olarak 'ctrl + space' tuşlarına basarak otomatik tamamlamayı etkinleştirir",
+      "liveAutocompletion": "Canlı otomatik tamamlama",
+      "liveAutocompletionDescription": "Bu etkinleştirildiğinde, yazarken yüzen otomatik tamamlama kutusu otomatik olarak görünecektir"
+    },
     "uninitialized": "Düzenleyici başlatılamadı. Lütfen yeniden yükleyin.",
-    "saveAbortedMessage": "Kaydetme işlemi iptal edildi. Uygulamanın etkin dosyası ({activeFile}) kaydetmeye çalıştığınız dosyayla ({tryingToSave}) eşleşmiyor.",
-    "fileSaved": "Dosya kaydedildi!",
-    "lines": "{count} satır",
-    "words": "{count} kelime",
-    "chars": "{count} karakter"
+    "saveAbortedMessage": "Kaydetme işlemi iptal edildi. Uygulamanın aktif dosyası ({activeFile}) kaydetmeye çalıştığınız dosyayla ({tryingToSave}) eşleşmiyor.",
+    "splitView": "Bölünmüş görünüm",
+    "exitSplitView": "Bölünmüş görünümden çık",
+    "md": {
+      "clipboardActions": "Pano işlemleri",
+      "bold": "Kalın",
+      "italic": "İtalik",
+      "strikethrough": "Üstü çizili",
+      "heading": "Başlık",
+      "quote": "Alıntı",
+      "inlineCode": "Satır içi kod",
+      "codeBlock": "Kod bloğu",
+      "bulletList": "Madde işaretli liste",
+      "numberedList": "Numaralı liste",
+      "taskList": "Görev listesi",
+      "horizontalRule": "Yatay çizgi",
+      "undo": "Geri al",
+      "redo": "Yinele",
+      "moreOptions": "Daha fazla seçenek",
+      "inlineMath": "Satır içi matematik",
+      "displayMath": "Blok matematik",
+      "highlight": "Vurgula",
+      "superscript": "Üst simge",
+      "subscript": "Alt simge",
+      "text": "Metin",
+      "cell": "Hücre",
+      "column": "Sütun",
+      "align": "Hizalama",
+      "alignRight": "Sağa hizala",
+      "alignLeft": "Sola hizala",
+      "alignCenter": "Ortala",
+      "justify": "İki yana yasla",
+      "fontColor": "Yazı tipi rengi"
+    },
+    "json": {
+      "formatJSON": "JSON biçimi",
+      "formatJSONSuccess": "JSON biçimlendirme başarıyla tamamlandı",
+      "invalidJSON": "Geçersiz JSON: {message}"
+    }
   },
   "player": {
     "loop": "Döngü",
@@ -823,6 +970,11 @@
     "audio": "Ses",
     "archive": "Arşiv",
     "document": "Belge",
+    "text": "Metin",
+    "ebook": "E-kitap",
+    "font": "Yazı tipi",
+    "model3d": "3B model",
+    "brokenLink": "Bozuk bağlantı",
     "binary": "İkili",
     "other": "Diğer"
   },
@@ -851,7 +1003,6 @@
       "browseFullLibrary": "Simge kitaplığının tamamına göz atın"
     },
     "toolNotFound": "Araç bulunamadı",
-    "backToTools": "Araçlara Geri Dön",
     "fileWatcher": {
       "name": "Dosya İzleyici",
       "description": "Gecikme izleme ile dosyaları gerçek zamanlı olarak izleyin ve takip edin",
@@ -869,7 +1020,8 @@
       "termTooShort": "Her bir arama terimi en az {minSearchLength} karakter olmalıdır",
       "resultsTitle": "Arama sonuçları",
       "invalidSources": "En az bir kaynağı açın.",
-      "noResults": "Eşleşen dosya veya klasör yok."
+      "noResults": "Eşleşen dosya veya klasör yok.",
+      "resultLimit": "En fazla arama sonucu"
     },
     "activityViewer": {
       "name": "Etkinlik Görüntüleyici",
@@ -932,8 +1084,13 @@
       "webSessionNamed": "Web oturumu ({name})",
       "scopeAccess": "Erişim etkinliği",
       "eventAccessCreate": "Erişim oluştur",
-      "eventAccessDelete": "Erişim silme"
-    }
+      "eventAccessDelete": "Erişim silme",
+      "eventFileModify": "Dosya düzenleme"
+    },
+    "toolAccessDefaults": "Araç erişim varsayılan ayarları",
+    "toolAccessDefaultsDescription": "Yeni kullanıcıların varsayılan olarak hangi araçlara erişebileceğini ayarlayın",
+    "toolAccessDefaultsHelp": "Yeni kullanıcılar için araçları etkinleştirin ve isteğe bağlı olarak, yönetici olmayan kullanıcıların bu ayarı değiştirememesi için erişimi kısıtlayın.",
+    "accessDenied": "Bu araca erişiminiz yoktur."
   },
   "messages": {
     "pathNotFound": "Yol dosya sisteminde mevcut değil",
@@ -1035,5 +1192,25 @@
     "days": "{prefix}Gün{suffix}",
     "months": "{prefix}Ay{suffix}",
     "timeUnit": "Zaman birimi"
+  },
+  "quotas": {
+    "title": "Depolama kotası",
+    "openDescription": "Bu klasörün depolama kotası iletişim kutusunu açın.",
+    "folderDescription": "Bu klasörün depolama alanını sınırlayın.",
+    "shareLimit": "Bu paylaşım yoluyla depolama alanını sınırlayın",
+    "shareLimitDescription": "Bu bağlantı üzerinden yapılan yüklemeleri sayar. Ayrıca, hesabın sahiplerinin kaynak kotasına da dahil edilir.",
+    "scopeLimit": "Bu kaynak için depolama sınırı",
+    "scopeLimitDescription": "Bu kaynağındaki bu kullanıcının ödevi için karakter sınırı.",
+    "indexingDisabledMeterHint": "Bu kaynakta indeksleme devre dışı bırakılmıştır. Yalnızca kullanım takibi mevcuttur.",
+    "meterIndexHint": "Bu klasördeki dizinlenmiş dosyaların toplam boyutunu kullanır. Dizin güncellendiğinde FileBrowser dışında yapılan değişiklikleri de içerir.",
+    "meterAccountedHint": "Yalnızca FileBrowser aracılığıyla gerçekleştirilen yükleme, kaydetme ve silme işlemlerini sayar.",
+    "meterIndexScope": "Dizinlenmiş boyut",
+    "meterAccounted": "Kullanım takibi",
+    "usageCounting": "Kullanımı şuna göre say",
+    "usageSyncPending": "Kullanım verileri hâlâ dizinle senkronize ediliyor.",
+    "accountedFallback": "Dizinlenmiş boyut henüz hazır değil; dizin kullanıma sunulana kadar izlenen kullanım verileri kullanılıyor.",
+    "errors": {
+      "exceeded": "Depolama kotası aşıldı"
+    }
   }
 }

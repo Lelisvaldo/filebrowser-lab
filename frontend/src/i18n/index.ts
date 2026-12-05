@@ -1,7 +1,7 @@
 // i18n.js
 import { createI18n } from 'vue-i18n';
 import { nextTick } from 'vue';
-import en from './en.json';
+import en from './en.json' with { type: "json" };
 
 type MessageSchema = typeof en;
 
@@ -15,6 +15,7 @@ export const availableLocales: Record<string, string> = {
   el: 'el',
   en: 'en',
   es: 'es',
+  eu: 'eu',
   fr: 'fr',
   he: 'he',
   hu: 'hu',
@@ -70,7 +71,7 @@ export function detectLocale(): string {
   if (mappedLocale !== undefined) {
     return mappedLocale;
   }
-  const prefix = browserLocale.split('-')[0];
+  const prefix = browserLocale.split('-')[0] ?? '';
   return availableLocalesMap.get(prefix) ?? 'en';
 }
 
@@ -98,7 +99,9 @@ setLanguage('en');
 
 // import.meta.glob is vite-specific
 // here we are preloading all json files as lazy chunks, except 'en.json' since this one will be always loaded.
-const localeModules = import.meta.glob<{ default: Record<string, unknown> }>('./!(en).json');
+const localeModules = import.meta.glob<{ default: Record<string, unknown> }>(
+  ['./*.json', '!./en.json'],
+);
 
 export async function setLocale(locale: string) {
   // If the locale doesn't exist in our list, fallback to English
@@ -118,7 +121,12 @@ export async function setLocale(locale: string) {
       setLanguage('en');
       return;
     }
-    const messages = (await localeModules[`./${fileName}.json`]()).default;
+    const loadMessages = localeModules[`./${fileName}.json`];
+    if (!loadMessages) {
+      setLanguage('en');
+      return;
+    }
+    const messages = (await loadMessages()).default;
     i18n.global.setLocaleMessage(locale, messages);
     setLanguage(locale);
     await nextTick();

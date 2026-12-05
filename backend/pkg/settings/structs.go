@@ -15,26 +15,38 @@ const (
 )
 
 type Settings struct {
-	Server       Server       `json:"server"`
-	Auth         Auth         `json:"auth"`
-	Frontend     Frontend     `json:"frontend"`
-	UserDefaults UserDefaults `json:"userDefaults"` // optional signup/CLI defaults; per-user values are managed in the UI
-	Integrations Integrations `json:"integrations"`
-	Http         Http         `json:"http"`
+	Server        Server        `json:"server"`
+	Auth          Auth          `json:"auth"`
+	Frontend      Frontend      `json:"frontend"`
+	UserDefaults  UserDefaults  `json:"userDefaults"`  // optional signup/CLI defaults; per-user values are managed in the UI
+	ShareDefaults ShareDefaults `json:"shareDefaults"` // optional defaults for new shares; managed in the UI
+	Integrations  Integrations  `json:"integrations"`
+	Http          Http          `json:"http"`
 }
 
 type Http struct {
-	Socket              string   `json:"socket"`           // socket to listen on - eg. /var/run/filebrowser.sock
-	TLSKey              string   `json:"tlsKey"`           // path to TLS key
-	TLSCert             string   `json:"tlsCert"`          // path to TLS cert
-	Port                int      `json:"port"`             // port to listen on
-	ListenAddress       string   `json:"listen"`           // address to listen on (default: 0.0.0.0)
-	BaseURL             string   `json:"baseURL"`          // base URL for the server, the subpath that the server is running on.
-	ExternalUrl         string   `json:"externalUrl"`      // used by share links if set (eg. http://mydomain.com)
-	InternalUrl         string   `json:"internalUrl"`      // used by integrations if set, this is the base domain that an integration service will use to communicate with filebrowser (eg. http://localhost:8080)
-	DisableWebDAV       bool `json:"disableWebDAV"`       // disable webdav support (default: false)
-	TrustProxyHeaders   bool `json:"trustProxyHeaders"`   // honor X-Forwarded-* and X-Real-IP from a reverse proxy (default: false)
-	DisableRateLimit    bool `json:"disableRateLimit"`    // turns off built-in auth route rate limiting and failed-login lockout (default false).
+	Socket            string   `json:"socket"`            // socket to listen on - eg. /var/run/filebrowser.sock
+	TLSKey            string   `json:"tlsKey"`            // path to TLS key
+	TLSCert           string   `json:"tlsCert"`           // path to TLS cert
+	Port              int      `json:"port"`              // port to listen on
+	ListenAddress     string   `json:"listen"`            // address to listen on (default: 0.0.0.0)
+	BaseURL           string   `json:"baseURL"`           // base URL for the server, the subpath that the server is running on.
+	ExternalUrl       string   `json:"externalUrl"`       // used by share links if set (eg. http://mydomain.com)
+	InternalUrl       string   `json:"internalUrl"`       // used by integrations if set, this is the base domain that an integration service will use to communicate with filebrowser (eg. http://localhost:8080)
+	DisableWebDAV     bool     `json:"disableWebDAV"`     // disable webdav support (default: false)
+	TrustProxyHeaders bool     `json:"trustProxyHeaders"` // honor X-Forwarded-* and X-Real-IP from a reverse proxy (default: false)
+	TrustedProxies    []string `json:"trustedProxies"`    // IPs/CIDRs of trusted proxies; forwarded client headers are only honored when the socket peer matches one of these (default: empty = forwarded headers ignored)
+	// UnixSocketTrustedUIDs and UnixSocketTrustedGIDs list peer credentials (Linux SO_PEERCRED) allowed to
+	// present X-Forwarded-* on a filesystem http.socket listener. When both are empty, peers are not trusted
+	// unless UnixSocketTrustAllLocalPeers is true (legacy; startup logs a warning). A GID allowlist trusts
+	// every peer with that GID, not only a single reverse-proxy process. Abstract sockets (@name) never trust
+	// forwarded headers.
+	UnixSocketTrustedUIDs        []int  `json:"unixSocketTrustedUIDs"`
+	UnixSocketTrustedGIDs        []int  `json:"unixSocketTrustedGIDs"`
+	UnixSocketTrustAllLocalPeers bool   `json:"unixSocketTrustAllLocalPeers"` // default false: set true to trust forwarded headers from any local filesystem socket peer when allowlists are empty
+	SocketFileMode               string `json:"socketFileMode"`               // octal mode for filesystem http.socket (default "0660"); ignored for abstract sockets
+	SocketGroup           string `json:"socketGroup"`      // optional group name or numeric gid for the socket file (filesystem sockets only)
+	DisableRateLimit      bool   `json:"disableRateLimit"` // turns off built-in auth route rate limiting and failed-login lockout (default false).
 }
 
 type Environment struct {
@@ -46,33 +58,35 @@ type Environment struct {
 	ConfigUserDefaultsSpecifiedPaths []string `json:"-"` // dot-paths explicitly set under userDefaults in config
 	// ConfigSourceDefaultPermissions maps permission flags explicitly set in config defaultPermissions (e.g. view -> true).
 	ConfigSourceDefaultPermissions map[string]bool `json:"-"`
-	MuPdfAvailable                   bool     `json:"-"` // used internally if compiled with mupdf support
-	EmbeddedFs                       bool     `json:"-"` // used internally if compiled with embedded fs support
-	FFmpegPath                       string   `json:"-"`
-	FFprobePath                      string   `json:"-"`
-	FFmpegAvailable                  bool     `json:"-"`
-	LoginIconPath                    string   `json:"-"` // resolved login icon path (filesystem or embedded)
-	LoginIconIsCustom                bool     `json:"-"` // true if login icon is from custom filesystem path
-	LoginIconEmbeddedPath            string   `json:"-"` // embedded asset path for default icon
-	FaviconPath                      string   `json:"-"` // resolved favicon path (filesystem or embedded)
-	FaviconIsCustom                  bool     `json:"-"` // true if favicon is from custom filesystem path
-	FaviconEmbeddedPath              string   `json:"-"` // embedded asset path for default favicon
+	MuPdfAvailable                 bool            `json:"-"` // used internally if compiled with mupdf support
+	EmbeddedFs                     bool            `json:"-"` // used internally if compiled with embedded fs support
+	FFmpegPath                     string          `json:"-"`
+	FFprobePath                    string          `json:"-"`
+	FFmpegAvailable                bool            `json:"-"`
+	LoginIconPath                  string          `json:"-"` // resolved login icon path (filesystem or embedded)
+	LoginIconIsCustom              bool            `json:"-"` // true if login icon is from custom filesystem path
+	LoginIconEmbeddedPath          string          `json:"-"` // embedded asset path for default icon
+	FaviconPath                    string          `json:"-"` // resolved favicon path (filesystem or embedded)
+	FaviconIsCustom                bool            `json:"-"` // true if favicon is from custom filesystem path
+	FaviconEmbeddedPath            string          `json:"-"` // embedded asset path for default favicon
 }
 
 type Server struct {
-	MinSearchLength              int            `json:"minSearchLength" yaml:"minSearchLength"` // minimum length of search query to begin searching (default: 3)
-	DisableUpdateCheck           bool           `json:"disableUpdateCheck"`                     // disables backend update check service
-	NumImageProcessors           int            `json:"numImageProcessors"`                     // number of concurrent image processing jobs used to create previews, default is 4.
-	DisablePreviews              bool           `json:"disablePreviews"`                        // disable all previews thumbnails, simple icons will be used
-	DisableResize                bool           `json:"disablePreviewResize"`                   // disable resizing of previews for faster loading over slow connections
-	DisableTypeDetectionByHeader bool           `json:"disableTypeDetectionByHeader"`           // disable type detection by header, useful if filesystem is slow.
+	SearchResultsLimit           int            `json:"searchResultsLimit" yaml:"searchResultsLimit" validate:"gte=1"` // maximum requested search results across all sources (default: 1000); quick search defaults to 100, advanced search to 500; size viewer remains limited to 200
+	MinSearchLength              int            `json:"minSearchLength" yaml:"minSearchLength"`                        // minimum length of search query to begin searching (default: 3)
+	DisableUpdateCheck           bool           `json:"disableUpdateCheck"`                                            // disables backend update check service
+	NumImageProcessors           int            `json:"numImageProcessors"`                                            // number of concurrent image processing jobs used to create previews, default is 4.
+	DisablePreviews              bool           `json:"disablePreviews"`                                               // disable all previews thumbnails, simple icons will be used
+	DisableResize                bool           `json:"disablePreviewResize"`                                          // disable resizing of previews for faster loading over slow connections
+	DisableTypeDetectionByHeader bool           `json:"disableTypeDetectionByHeader"`                                  // disable type detection by header, useful if filesystem is slow.
 	Logging                      []LogConfig    `json:"logging" yaml:"logging"`
 	Sources                      []*Source      `json:"sources" validate:"required,dive"`
-	CacheDir                     string         `json:"cacheDir"`        // path to the cache directory, used for thumbnails and other cached files
-	CacheDirCleanup              bool           `json:"cacheDirCleanup"` // whether to automatically cleanup the cache directory. Note: docker must also mount a persistent volume to persist the cache (default: false)
-	MaxArchiveSizeGB             int64          `json:"maxArchiveSize"`  // maximum archive/unarchive size in GB. 0 means no limit. (default: 20)
-	Filesystem                   Filesystem     `json:"filesystem"`      // filesystem settings
-	IndexSqlConfig               IndexSqlConfig `json:"indexSqlConfig"`  // Index database SQL configuration
+	CacheDir                     string         `json:"cacheDir"`          // path to the cache directory, used for thumbnails and other cached files
+	CacheDirCleanup              bool           `json:"cacheDirCleanup"`   // whether to automatically cleanup the cache directory. Note: docker must also mount a persistent volume to persist the cache (default: false)
+	CacheDirMaxSizeMB            int64          `json:"cacheDirMaxSizeMB"` // maximum size in MB of the preview cache (cacheDir/diskcache). Past it, the least recently used files are deleted. 0 means no limit (default: 0)
+	MaxArchiveSizeGB             int64          `json:"maxArchiveSize"`    // maximum archive/unarchive size in GB. 0 means no limit. (default: 20)
+	Filesystem                   Filesystem     `json:"filesystem"`        // filesystem settings
+	IndexSqlConfig               IndexSqlConfig `json:"indexSqlConfig"`    // Index database SQL configuration
 	// not exposed to config
 	SourceMap    map[string]*Source `json:"-" validate:"omitempty"` // uses realpath as key
 	NameToSource map[string]*Source `json:"-" validate:"omitempty"` // uses name as key
@@ -86,10 +100,16 @@ type ActivityConfig struct {
 	MaxBufferSize        int  `json:"maxBufferSize"`        // max in-memory buffer before immediate flush (default 10000)
 }
 
+type QuotasConfig struct {
+	FlushIntervalSeconds int `json:"flushIntervalSeconds"` // default 10
+	FlushMaxBuffers      int `json:"flushMaxBuffers"`      // default 500
+}
+
 type Database struct {
 	Path        string         `json:"path"`        // path to SQLite database file
 	MigrateFrom string         `json:"migrateFrom"` // path to legacy database file for migration (optional)
 	Activity    ActivityConfig `json:"activity"`    // activity audit logging configuration
+	Quotas      QuotasConfig   `json:"quotas"`      // quota counter batch flush configuration
 }
 
 type Filesystem struct {
@@ -347,17 +367,21 @@ type UserDefaultsSidebar struct {
 
 // UserDefaultsListing holds file listing display settings
 type UserDefaultsListing struct {
-	DeleteWithoutConfirming bool   `json:"deleteWithoutConfirming"` // delete files without confirmation
-	DateFormat              bool   `json:"dateFormat"`              // when false, the date is relative, when true, the date is an exact timestamp
-	ShowHidden              bool   `json:"showHidden"`              // show hidden files in the UI. On windows this includes files starting with a dot and windows hidden files
-	QuickDownload           bool   `json:"quickDownload"`           // show icon to download in one click
-	ShowSelectMultiple      bool   `json:"showSelectMultiple"`      // show select multiple files on desktop
-	SingleClick             bool   `json:"singleClick"`             // open directory on single click, also enables middle click to open in new tab
-	HideFileExt             string `json:"hideFileExt"`             // space separated list of file extensions to hide in UI
-	ShowCopyPath            bool   `json:"showCopyPath"`            // show copy path button in the context menu
-	DeleteAfterArchive      bool   `json:"deleteAfterArchive"`      // delete source files after successful creation/extraction of archives
-	ViewMode                string `json:"viewMode"`                // view mode to use: eg. normal, list, grid, or compact
-	GallerySize             int    `json:"gallerySize"`             // 0-9 - the size of the gallery thumbnails
+	DeleteWithoutConfirming bool     `json:"deleteWithoutConfirming"` // delete files without confirmation
+	PromptRightCloseButton  bool     `json:"promptRightCloseButton"`  // show the prompts close button on the right
+	DateFormat              bool     `json:"dateFormat"`              // when false, the date is relative, when true, the date is an exact timestamp
+	ShowHidden              bool     `json:"showHidden"`              // show hidden files in the UI. On windows this includes files starting with a dot and windows hidden files
+	QuickDownload           bool     `json:"quickDownload"`           // show icon to download in one click
+	ShowSelectMultiple      bool     `json:"showSelectMultiple"`      // show select multiple files on desktop
+	SingleClick             bool     `json:"singleClick"`             // open directory on single click, also enables middle click to open in new tab
+	HideFileExt             string   `json:"hideFileExt"`             // space separated list of file extensions to hide in UI
+	ShowCopyPath            bool     `json:"showCopyPath"`            // show copy path button in the context menu
+	ShowTypeColumn          bool     `json:"showTypeColumn"`          // show the Type column in list and compact views
+	ShowCreationDateColumn  bool     `json:"showCreationDateColumn"`  // show the Creation date column in list and compact views
+	DeleteAfterArchive      bool     `json:"deleteAfterArchive"`      // delete source files after successful creation/extraction of archives
+	ViewMode                string   `json:"viewMode"`                // view mode to use: eg. normal, list, grid, or compact
+	GallerySize             int      `json:"gallerySize"`             // 0-9 - the size of the gallery thumbnails
+	NewFileTemplate         []string `json:"newFileTemplate"`         // list of custom filenames that will be used as template for new files
 }
 
 // UserDefaultsPreview holds preview-related settings
@@ -376,7 +400,6 @@ type UserDefaultsPreview struct {
 
 // UserDefaultsFileViewer holds file viewer/editor settings
 type UserDefaultsFileViewer struct {
-	EditorQuickSave         bool   `json:"editorQuickSave"`         // show quick save button in editor
 	AutoplayMedia           *bool  `json:"autoplayMedia"`           // autoplay media files in preview
 	DisableViewingExt       string `json:"disableViewingExt"`       // comma separated list of file extensions to disable viewing for
 	DisableOnlyOfficeExt    string `json:"disableOnlyOfficeExt"`    // list of file extensions to disable onlyoffice editor for
@@ -406,6 +429,7 @@ type UserDefaultsAccount struct {
 	DisableSettings            bool                           `json:"disableSettings"`            // disable the user from viewing the settings page
 	LoginMethod                string                         `json:"loginMethod,omitempty"`      // login method to use: eg. password, proxy, oidc
 	DisableUpdateNotifications bool                           `json:"disableUpdateNotifications"` // disable update notifications banner for admin users
+	ShowAdvancedProfile        bool                           `json:"showAdvancedProfile"`        // show advanced profile settings in the user profile page
 }
 
 // UserDefaults is a type that holds the default values for some fields on User.

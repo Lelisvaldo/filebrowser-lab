@@ -38,6 +38,10 @@ import { mutations } from "@/store";
 export default {
   name: "password",
   props: {
+    promptId: {
+      type: [String, Number],
+      default: null,
+    },
     submitCallback: {
       type: Function,
       required: true,
@@ -77,7 +81,7 @@ export default {
       if (!this.canSubmit) {
         return;
       }
-      mutations.closeTopPrompt();
+      mutations.closeTopPrompt(undefined, { skipCancel: true });
       this.submitCallback(this.password);
     },
   },

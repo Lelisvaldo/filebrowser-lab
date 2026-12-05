@@ -1,5 +1,5 @@
-import { getters, mutations, state } from "@/store";
-import { globalVars } from "@/utils/constants";
+import { getters, mutations, state } from "@/store/index.ts";
+import { globalVars } from "@/utils/constants.js";
 import { getApiPath } from "@/utils/url.js";
 import { sanitizeLogoutDestination, sanitizePostLoginRedirect } from "@/utils/safeRedirect.js";
 
@@ -88,6 +88,9 @@ export async function validateLogin(isPublicRoute = false) {
   const userInfo = await res.json();
   await mutations.setCurrentUser(userInfo);
   await mutations.syncEnforcedUserDefaults();
+  await mutations.syncSidebarLinkDefaultsPolicy();
+  await mutations.syncToolAccessDefaultsPolicy();
+  await mutations.syncShareDefaultsPolicy();
   getters.isLoggedIn()
   // Public share/static routes use the public API; proxy session cookie login is protected-only.
   if (state.user.loginMethod === "proxy" && !isPublicRoute) {
@@ -112,7 +115,7 @@ export async function validateLogin(isPublicRoute = false) {
  * so mid-upload 401 retries and keep-alive do not stampede /auth/renew.
  */
 export async function renew() {
-  if (renewInFlight) {
+  if (renewInFlight !== null) {
     return renewInFlight;
   }
   renewInFlight = (async () => {

@@ -1,16 +1,24 @@
 <template>
   <nav
     id="sidebar"
-    :class="{ active: active, 'dark-mode': isDarkMode, 'behind-overlay': behindOverlay, 'scrollable': isSettings }"
+    :class="{ active: active, 'behind-overlay': behindOverlay, 'scrollable': isSettings }"
     :style="{ width: `${sidebarWidth}em`, left: active ? '0' : `-${sidebarWidth}em` }"
   >
     <div v-if="shouldShow" class="button release-banner">
       <a :href="releaseUrl">{{ $t("sidebar.updateIsAvailable") }}</a>
-      <i @click="setSeenUpdate" aria-label="close-banner" class="material-symbols">close</i>
+      <i
+        @click="setSeenUpdate"
+        @keydown.enter.prevent="setSeenUpdate"
+        @keydown.space.prevent="setSeenUpdate"
+        role="button"
+        tabindex="0"
+        aria-label="close-banner"
+        class="material-symbols"
+      >close</i>
     </div>
     <div v-if="showPwaInstall" class="button release-banner">
-      <a href="#" @click.prevent="installPwa">{{ $t("pwa.install") }}</a>
-      <i @click="dismissPwaInstall" aria-label="close-banner" class="material-symbols">close</i>
+      <a type="button" @click="installPwa">{{ $t("pwa.install") }}</a>
+      <i @click="dismissPwaInstall" role="button" tabindex="0" aria-label="close-banner" class="material-symbols">close</i>
     </div>
     <SidebarSettings v-if="isSettings"></SidebarSettings>
     <SidebarGeneral v-if="!isSettings"></SidebarGeneral>
@@ -19,7 +27,7 @@
       <span v-for="item in externalLinks" :key="item.title">
         <a
           v-if="item.url === 'help prompt'"
-          href="#"
+          href="#help"
           @click.prevent="help"
           :title="$t('general.help')"
           >{{ $t("general.help") }}</a
@@ -95,18 +103,20 @@ export default {
     document.removeEventListener('mouseup', this.stopResize);
     document.removeEventListener('touchend', this.stopResize);
   },
-  watch: {
-    isMobile(newIsMobile, oldIsMobile) {
-      if (newIsMobile !== oldIsMobile) {
-        this.handleMobileStateChange(newIsMobile);
-      }
-    },
-  },
+   watch: {
+    isMobile: {
+      handler(newIsMobile, oldIsMobile) {
+        if (newIsMobile !== oldIsMobile) {
+          this.handleMobileStateChange(newIsMobile);
+        }
+      },
+      immediate: true,
+     },
+   },
   computed: {
     externalLinks: () => globalVars.externalLinks,
     name: () => globalVars.name,
     releaseUrl: () => globalVars.updateAvailable,
-    isDarkMode: () => getters.isDarkMode(),
     isSettings: () => getters.isSettings(),
     isMobile: () => getters.isMobile(),
     active: () => getters.isSidebarVisible(),
@@ -168,6 +178,7 @@ export default {
     stopResize() {
       if (!state.sidebar.isResizing) return;
       mutations.setSidebarResizing(false);
+      mutations.persistSidebarWidth();
       document.body.classList.remove('sidebar-resizing');
     },
     // Show the help overlay
@@ -201,27 +212,19 @@ export default {
   z-index: 4;
   transform: translateZ(0);
   height: 100%;
-  transition: 0.4s ease;
+  transition: left 0.4s ease, width 0.4s ease, z-index 0s linear 0.2s;
   top: var(--header-height);
   padding-bottom: 4em;
-  background-color: color-mix(in srgb, var(--alt-background) 20%, transparent);
+  background-color: var(--panel-bg);
+  backdrop-filter: var(--panel-blur);
   will-change: left;
   backface-visibility: hidden;
-}
-
-/* sidebar with backdrop-filter support */
-@supports (backdrop-filter: none) {
-  #sidebar {
-    backdrop-filter: blur(8px) invert(0.1);
-    isolation: isolate;
-  }
-  #sidebar:not(.active) {
-    backdrop-filter: blur(0) invert(0);
-  }
+  isolation: isolate;
 }
 
 #sidebar.behind-overlay {
   z-index: 3;
+  transition: left 0.4s ease, width 0.4s ease, z-index 0s;
 }
 
 #sidebar.sticky {
@@ -251,6 +254,13 @@ body.rtl .action {
   text-align: right;
 }
 
+body.sidebar-resizing,
+body.sidebar-resizing * {
+  cursor: col-resize !important;
+  pointer-events: none;
+  transition: none !important;
+}
+
 #sidebar .action > * {
   vertical-align: middle;
 }
@@ -277,7 +287,7 @@ body.rtl .action {
 }
 
 .release-banner {
-  background-color: var(--primarColor);
+  background-color: var(--primaryColor);
   display: flex !important;
   height: fit-content !important;
   justify-content: space-between;
@@ -287,7 +297,6 @@ body.rtl .action {
 
 #sidebar.scrollable {
   overflow: auto;
-  -ms-overflow-style: none; /* IE and Edge */
   scrollbar-width: none; /* Firefox */
 }
 
@@ -313,18 +322,10 @@ body.rtl .action {
   height: 2.5em;
 }
 
-.sidebar-resizer:hover .resizer-handle,
-body.sidebar-resizing .resizer-handle {
+body.sidebar-resizing .resizer-handle,
+.sidebar-resizer:hover .resizer-handle {
   background-color: var(--primaryColor);
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   width: 0.3em;
 }
-
-body.sidebar-resizing,
-body.sidebar-resizing * {
-  cursor: col-resize !important;
-  pointer-events: none;
-  transition: none !important;
-}
-
 </style>

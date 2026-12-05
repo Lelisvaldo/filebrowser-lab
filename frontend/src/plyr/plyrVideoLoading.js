@@ -68,10 +68,6 @@ export function enablePlyrVideoLoadingIndicator(player, onLoadingChange) {
     seeking = false;
     sync();
   };
-  const onStalled = () => {
-    waiting = true;
-    sync();
-  };
   const onError = () => {
     waiting = false;
     seeking = false;
@@ -96,19 +92,23 @@ export function enablePlyrVideoLoadingIndicator(player, onLoadingChange) {
     canplay: onCanPlay,
     seeking: onSeeking,
     seeked: onSeeked,
-    stalled: onStalled,
     error: onError,
     emptied: onEmptied,
   };
 
-  Object.entries(handlers).forEach(([evt, fn]) => {
+  for (const [evt, fn] of Object.entries(handlers)) {
     player.on(evt, fn);
-  });
+  }
 
-  return () => {
-    Object.entries(handlers).forEach(([evt, fn]) => {
+  return Object.assign(() => {
+    for (const [evt, fn] of Object.entries(handlers)) {
       player.off(evt, fn);
-    });
+    }
     onLoadingChange(false);
-  };
+  }, {
+    expectPlayback: () => {
+      playbackExpected = true;
+      sync();
+    },
+  });
 }

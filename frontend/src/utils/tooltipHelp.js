@@ -1,4 +1,4 @@
-import { getters, mutations, state } from "@/store";
+import { getters, mutations, state } from "@/store/index.ts";
 
 let dismissHandler = null;
 let dismissTimer = null;
@@ -138,15 +138,6 @@ function showTapTooltip(content, event) {
   registerTooltipDismiss();
 }
 
-/** @deprecated Use showHoverTooltip or tap handlers instead */
-export function showInteractiveTooltip(content, event) {
-  if (useTapForTooltip()) {
-    showTapTooltip(content, event);
-    return;
-  }
-  showHoverTooltip(content, event);
-}
-
 export function isTooltipContentVisible(content) {
   return (
     state.tooltip.show &&
@@ -173,6 +164,7 @@ export function onTooltipHelpTouchEnd(event, content) {
   if (!useTapForTooltip()) {
     return;
   }
+  event.preventDefault();
   event.stopPropagation();
   startTapCooldown();
   unregisterTooltipDismiss();
@@ -180,6 +172,7 @@ export function onTooltipHelpTouchEnd(event, content) {
 }
 
 export function onTooltipHelpClick(event, content) {
+  event.preventDefault();
   event.stopPropagation();
   if (useTapForTooltip()) {
     return;
@@ -244,6 +237,7 @@ export function onComponentTooltipTouchEnd(options) {
     return;
   }
   const { event } = options;
+  event.preventDefault();
   event.stopPropagation();
   startTapCooldown();
   unregisterTooltipDismiss();
@@ -252,6 +246,7 @@ export function onComponentTooltipTouchEnd(options) {
 
 export function onComponentTooltipClick(options) {
   const { event } = options;
+  event.preventDefault();
   event.stopPropagation();
   if (useTapForTooltip()) {
     return;

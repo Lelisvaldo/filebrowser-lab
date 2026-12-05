@@ -23,6 +23,7 @@ type UserDefaultsSidebarEnforcement struct {
 
 type UserDefaultsListingEnforcement struct {
 	DeleteWithoutConfirming bool `json:"deleteWithoutConfirming,omitempty"`
+	PromptRightCloseButton  bool `json:"promptRightCloseButton,omitempty"`
 	DateFormat              bool `json:"dateFormat,omitempty"`
 	ShowHidden              bool `json:"showHidden,omitempty"`
 	QuickDownload           bool `json:"quickDownload,omitempty"`
@@ -30,9 +31,12 @@ type UserDefaultsListingEnforcement struct {
 	SingleClick             bool `json:"singleClick,omitempty"`
 	HideFileExt             bool `json:"hideFileExt,omitempty"`
 	ShowCopyPath            bool `json:"showCopyPath,omitempty"`
+	ShowTypeColumn          bool `json:"showTypeColumn,omitempty"`
+	ShowCreationDateColumn  bool `json:"showCreationDateColumn,omitempty"`
 	DeleteAfterArchive      bool `json:"deleteAfterArchive,omitempty"`
 	ViewMode                bool `json:"viewMode,omitempty"`
 	GallerySize             bool `json:"gallerySize,omitempty"`
+	NewFileTemplate         bool `json:"newFileTemplate,omitempty"`
 }
 
 type UserDefaultsPreviewEnforcement struct {
@@ -48,7 +52,6 @@ type UserDefaultsPreviewEnforcement struct {
 }
 
 type UserDefaultsFileViewerEnforcement struct {
-	EditorQuickSave         bool `json:"editorQuickSave,omitempty"`
 	AutoplayMedia           bool `json:"autoplayMedia,omitempty"`
 	DisableViewingExt       bool `json:"disableViewingExt,omitempty"`
 	DisableOnlyOfficeExt    bool `json:"disableOnlyOfficeExt,omitempty"`
@@ -68,9 +71,10 @@ type UserDefaultsUIEnforcement struct {
 }
 
 type UserDefaultsFileLoadingEnforcement struct {
-	MaxConcurrent     bool `json:"maxConcurrentUpload,omitempty"`
-	UploadChunkSize   bool `json:"uploadChunkSizeMb,omitempty"`
-	DownloadChunkSize bool `json:"downloadChunkSizeMb,omitempty"`
+	MaxConcurrent             bool `json:"maxConcurrentUpload,omitempty"`
+	UploadChunkSize           bool `json:"uploadChunkSizeMb,omitempty"`
+	DownloadChunkSize         bool `json:"downloadChunkSizeMb,omitempty"`
+	UploadStallTimeoutSeconds bool `json:"uploadStallTimeoutSeconds,omitempty"`
 }
 
 type UserDefaultsAccountEnforcement struct {
@@ -78,6 +82,7 @@ type UserDefaultsAccountEnforcement struct {
 	RequirePasswordChange      bool                                  `json:"requirePasswordChange,omitempty"`
 	DisableSettings            bool                                  `json:"disableSettings,omitempty"`
 	DisableUpdateNotifications bool                                  `json:"disableUpdateNotifications,omitempty"`
+	ShowAdvancedProfile        bool                                  `json:"showAdvancedProfile,omitempty"`
 	Permissions                UserDefaultsAccountPermissionsEnforcement `json:"permissions,omitempty"`
 }
 

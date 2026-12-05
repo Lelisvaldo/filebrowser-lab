@@ -327,17 +327,51 @@ export async function createShareAndGetHash(
   return shareHash;
 }
 
-export type PlaywrightFixtureOptions = {
+export async function disableAndCloseHalloweenPrompt(page: Page): Promise<void> {
+  await page.addLocatorHandler(
+    page.locator('.floating-window[aria-label="generic-prompt"]').filter({ hasText: /halloween/i }),
+    async (prompt) => {
+      await prompt.getByRole("button", { name: /disable/i }).click();
+    },
+  );
+}
+
+/**
+ * Persist dark/light mode for the logged-in user via the sidebar toggle.
+ * The Playwright `theme` fixture only labels the project; light setup can leave
+ * darkMode=false on the shared admin user. Prefer the UI over a hardcoded API
+ * host so this works with screenshot docker (localhost:8080 + http.baseURL /files/).
+ */
+export async function ensureUserDarkMode(page: Page, darkMode: boolean): Promise<void> {
+  await page.goto("/files/");
+  const toggle = page.locator('div[aria-label="Toggle Theme"]');
+  await expect(toggle).toBeVisible();
+  const isDark = await toggle.evaluate((el) => el.classList.contains("active"));
+  if (isDark !== darkMode) {
+    await toggle.click();
+  }
+  if (darkMode) {
+    await expect(page.locator("html")).toHaveClass(/dark-mode/);
+  } else {
+    await expect(page.locator("html")).not.toHaveClass(/dark-mode/);
+  }
+}
+
+export interface PlaywrightFixtureOptions {
   theme: 'light' | 'dark';
-};
+}
 
 export const test = base.extend<
   PlaywrightFixtureOptions & {
     checkForErrors: (expectedConsoleErrors?: number, expectedApiErrors?: number) => void;
     openContextMenu: () => Promise<void>;
-    checkForNotification: (message: string | RegExp) => Promise<import('@playwright/test').Locator>;
+    checkForNotification: (message: string | RegExp) => Promise<Locator>;
   }
 >({
+  page: async ({ page }, use) => {
+    await disableAndCloseHalloweenPrompt(page);
+    await use(page);
+  },
   checkForErrors: async ({ page }, use) => {
     const { checkForErrors } = setupErrorTracking(page);
     await use(checkForErrors);
@@ -377,7 +411,8 @@ export function setupErrorTracking(page: Page) {
       if (args.length > 0) {
         try {
           // Get the first argument which usually contains the error object
-          const firstArg = await args[0].jsonValue().catch(() => null);
+          const firstHandle = args[0];
+          const firstArg = firstHandle ? await firstHandle.jsonValue().catch(() => null) : null;
 
           if (firstArg && typeof firstArg === 'object') {
             if (firstArg.stack) {
@@ -463,13 +498,127 @@ export function setupErrorTracking(page: Page) {
   };
 }
 
+export type ListingViewModeClass = "normal" | "gallery" | "list" | "compact" | "icons";
+
+function listingItemsLocator(page: Page): Locator {
+  return page.locator(".listing-items");
+}
+
+/**
+ * View modes resolved from gallery size (see Default.vue resolveViewModeForFamily).
+ * Screenshot basenames use gallery/list; size ≤4 uses icons, size ≤3 uses compact.
+ */
+export const listingViewModeClassAliases: Partial<
+  Record<ListingViewModeClass, ListingViewModeClass[]>
+> = {
+  gallery: ["gallery", "icons"],
+  list: ["list", "compact"],
+};
+
+function listingMatchesViewMode(
+  classAttr: string | null,
+  mode: ListingViewModeClass,
+): boolean {
+  const classes = classAttr?.split(/\s+/) ?? [];
+  const accepted = listingViewModeClassAliases[mode] ?? [mode];
+  return accepted.some((name) => classes.includes(name));
+}
+
+/** Assert the main file listing is using the given view mode (class on `.listing-items`). */
+export async function expectListingViewMode(
+  page: Page,
+  mode: ListingViewModeClass,
+): Promise<void> {
+  const listing = listingItemsLocator(page);
+  await expect(listing).toBeVisible();
+  const accepted = listingViewModeClassAliases[mode] ?? [mode];
+  await expect(async () => {
+    const classAttr = await listing.getAttribute("class");
+    if (!listingMatchesViewMode(classAttr, mode)) {
+      throw new Error(
+        `expected one of [${accepted.join(", ")}], got "${classAttr ?? ""}"`,
+      );
+    }
+  }).toPass({ timeout: 5000 });
+}
+
+/** Wait for listing 3D thumbnails (2s load delay + WebGL render). */
+export async function waitForListing3dThumbnails(
+  page: Page,
+  options?: { timeout?: number },
+): Promise<void> {
+  const timeout = options?.timeout ?? 20_000;
+  const viewers = page.locator(".listing-items .threejs-viewer");
+  await expect(viewers.first()).toBeVisible({ timeout });
+  const count = await viewers.count();
+  for (let i = 0; i < count; i++) {
+    const viewer = viewers.nth(i);
+    await viewer.scrollIntoViewIfNeeded();
+    await expect(viewer.locator(".loading-overlay")).toBeHidden({ timeout });
+    await expect(viewer.locator("canvas")).toBeVisible({ timeout });
+  }
+}
+
+/** Click Switch view until `.listing-items` has the target view mode class. */
+export async function ensureListingViewMode(
+  page: Page,
+  mode: ListingViewModeClass,
+  options?: { maxClicks?: number },
+): Promise<void> {
+  const maxClicks = options?.maxClicks ?? 6;
+  const switchView = page.locator('button[aria-label="Switch view"]');
+  const listing = listingItemsLocator(page);
+  await listing.waitFor({ state: "visible" });
+
+  for (let i = 0; i <= maxClicks; i++) {
+    const classAttr = await listing.getAttribute("class");
+    if (listingMatchesViewMode(classAttr, mode)) {
+      await expectListingViewMode(page, mode);
+      return;
+    }
+    if (i === maxClicks) {
+      break;
+    }
+    await switchView.click();
+    await expect(listing).not.toHaveAttribute("class", classAttr ?? "");
+  }
+
+  await expectListingViewMode(page, mode);
+}
+
+/** Opens settings and lands on the profile page. */
+export async function openProfileSettings(page: Page): Promise<void> {
+  await page.locator('i[aria-label="settings"]').click();
+  await expect(page).toHaveTitle(/Settings/);
+}
+
+/** Opens advanced profile settings, enabling them first when needed. */
+export async function openAdvancedProfileSettings(
+  page: Page,
+  section = "listingOptions",
+): Promise<void> {
+  await page.goto(`/files/settings/#profile-${section}`);
+  const sectionLocator = page.locator(`div[aria-label="${section}"]`);
+  if (await sectionLocator.isVisible().catch(() => false)) {
+    return;
+  }
+
+  const toggle = page
+    .locator(".toggle-name", { hasText: /Show advanced profile settings/i })
+    .locator("xpath=ancestor::div[contains(@class, 'toggle-row')]//input[@type='checkbox']");
+  await toggle.click();
+  await expect(page).toHaveURL(/#profile-accountOptions/);
+  await page.goto(`/files/settings/#profile-${section}`);
+  await expect(sectionLocator).toBeVisible();
+}
+
 /**
  * Helper function to check for a notification or toast with the given message
  * @param page - Playwright page object
  * @param message - Expected message text (string or RegExp)
  * @returns Locator for the matching notification or toast message
  */
-export async function checkForNotification(page: Page, message: string | RegExp): Promise<import('@playwright/test').Locator> {
+export async function checkForNotification(page: Page, message: string | RegExp): Promise<Locator> {
   // Check both notifications and toasts
   const notificationMessage = page.locator('.notification-message');
   const toastMessage = page.locator('.toast-message');
@@ -477,7 +626,7 @@ export async function checkForNotification(page: Page, message: string | RegExp)
 
   try {
     // Wait for a notification or toast containing the message to appear
-    let matchingMessage: import('@playwright/test').Locator | null = null;
+    let matchingMessage: Locator | null = null;
 
     if (typeof message === 'string') {
       // For string matching, use text content filter
@@ -583,11 +732,11 @@ export async function selectExpandDropdownOption(
   await page.getByRole("option", { name: optionName }).click();
 }
 
-export async function checkForToast(page: Page, message: string | RegExp): Promise<import('@playwright/test').Locator> {
+export async function checkForToast(page: Page, message: string | RegExp): Promise<Locator> {
   const toastMessage = page.locator('.toast-message');
 
   try {
-    let matchingToast: import('@playwright/test').Locator | null = null;
+    let matchingToast: Locator | null = null;
 
     if (typeof message === 'string') {
       matchingToast = toastMessage.filter({ hasText: message }).first();

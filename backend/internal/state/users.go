@@ -5,15 +5,38 @@ import (
 	"reflect"
 	"strings"
 
-	"github.com/gtsteffaniak/filebrowser/backend/internal/errors"
-	"github.com/gtsteffaniak/filebrowser/backend/pkg/settings"
-	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
+	"github.com/google/uuid"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/database/quota"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/share"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/users"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/errors"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/toolaccess"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/usersidebar"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
+	"github.com/gtsteffaniak/filebrowser/backend/pkg/settings"
+	"github.com/gtsteffaniak/go-logger/logger"
 )
 
 // User operations
+
+// backendScopeKey identifies a scope by its full identity for permission restore: scopes
+// may share a source path while carrying different permissions per sub-scope.
+type backendScopeKey struct {
+	path  string
+	scope string
+}
+
+// backendScopeKeyFor normalizes an empty scope the same way MergeDefaultEnabledBackendScopes
+// does (source defaultUserScope) so snapshot keys still match after defaults are applied.
+func backendScopeKeyFor(scope users.BackendScope) backendScopeKey {
+	s := scope.Scope
+	if s == "" {
+		if src, ok := settings.Config.Server.SourceMap[scope.Path]; ok && src != nil {
+			s = src.Config.DefaultUserScope
+		}
+	}
+	return backendScopeKey{path: scope.Path, scope: s}
+}
 
 // copyBackendSourcePermissions returns a shallow copy of the per-source permissions map.
 func copyBackendSourcePermissions(m map[string]users.SourceFilePermissions) map[string]users.SourceFilePermissions {
@@ -179,6 +202,18 @@ func UserForShareOwner(link share.Share) (users.User, error) {
 // may apply default-enabled sources. In-memory/cache users always keep FrontendScopes nil; GET handlers use
 // PrepForFrontend to repopulate FrontendScopes from BackendScopes for responses.
 func CreateUser(user *users.User, plaintextPassword string) error {
+	return createUser(user, plaintextPassword, false)
+}
+
+// CreateUserKeepingProfile is CreateUser for callers whose user was seeded with
+// PrefillUserProfileDefaults before decoding the request: the profile fields already hold
+// defaults overlaid with the request, so they are not replaced by userDefaults again.
+// Enforced defaults still win.
+func CreateUserKeepingProfile(user *users.User, plaintextPassword string) error {
+	return createUser(user, plaintextPassword, true)
+}
+
+func createUser(user *users.User, plaintextPassword string, keepProfile bool) error {
 	if err := users.ValidateUsername(user.Username); err != nil {
 		return err
 	}
@@ -199,16 +234,65 @@ func CreateUser(user *users.User, plaintextPassword string) error {
 		user.Password = hashedPassword
 	}
 
+	// Merge global permissions before converting API scopes: the final Admin value
+	// (including account defaults when the request omits admin) decides which source
+	// permissions applyScopesFromAPI assigns to scopes that omit permissions.
+	preserveRequirePasswordChange := user.RequirePasswordChange
+	requestedPermissions := user.Permissions
+	globalMask := user.EffectiveGlobalPermissionsMask()
+	// Configured distinguishes an explicit all-false permissions object from omission
+	// (zero value). Any set bit still counts so Go callers that set Admin without
+	// MarkPermissionsConfigured (e.g. OIDC admin promotion) keep working.
+	permissionsRequested := globalMask.Any() || requestedPermissions.Configured ||
+		requestedPermissions.Admin || requestedPermissions.Share ||
+		requestedPermissions.Api || requestedPermissions.Realtime ||
+		requestedPermissions.HasAnyFilePermission()
+	if globalMask.Any() || !permissionsRequested {
+		defaultPerms := settings.ConvertPermissionsToUsers(EffectiveUserDefaults().Account.Permissions)
+		user.Permissions = users.MergeGlobalPermissionsOnCreate(defaultPerms, requestedPermissions, globalMask)
+	} else {
+		user.Permissions = requestedPermissions
+	}
+
 	// Incoming API "scopes" → BackendScopes; FrontendScopes must not remain on the persisted user.
 	if err := applyScopesFromAPI(user); err != nil {
 		return err
 	}
 
 	// If still no BackendScopes (omitted or invalid API names), same defaults as ApplyUserDefaults.
-	preserveRequirePasswordChange := user.RequirePasswordChange
-	ApplyUserDefaults(user)
+	// Snapshot caller-supplied scope permissions by full scope identity so the defaults
+	// application below cannot collapse scopes sharing a source path.
+	requestedScopePermissions := make(map[backendScopeKey]users.SourceFilePermissions, len(user.BackendScopes))
+	for _, scope := range user.BackendScopes {
+		if !scope.Permissions.IsUnset() {
+			requestedScopePermissions[backendScopeKeyFor(scope)] = scope.Permissions
+		}
+	}
+	var requestedProfile settings.UserProfile
+	if keepProfile {
+		requestedProfile = settings.ProfileFromUser(user)
+	}
+	// Apply profile/scope defaults using the final account permissions (admin flag drives scope defaults).
+	if permissionsRequested {
+		settings.ApplyUserDefaultsFromKeepingAccountPermissions(user, EffectiveUserDefaults())
+	} else {
+		applyUserSettingsDefaults(user)
+	}
+	if keepProfile {
+		settings.ExpandProfileIntoUser(user, requestedProfile)
+	}
 	if preserveRequirePasswordChange {
 		user.RequirePasswordChange = true
+	}
+	user.PermissionsFieldMask = users.GlobalPermissionsFieldMask{}
+	for i, scope := range user.BackendScopes {
+		if perms, ok := requestedScopePermissions[backendScopeKeyFor(scope)]; ok {
+			user.BackendScopes[i].Permissions = perms
+			if user.BackendSourcePermissions == nil {
+				user.BackendSourcePermissions = make(map[string]users.SourceFilePermissions)
+			}
+			user.BackendSourcePermissions[scope.Path] = perms
+		}
 	}
 	defaults := EffectiveUserDefaults()
 	enforced := EffectiveEnforced()
@@ -216,6 +300,13 @@ func CreateUser(user *users.User, plaintextPassword string) error {
 	settings.ApplyEnforcedSourcePermissionsFrom(user, GetSourceAccessDefaults(), GetEnforcedSourcePermissions())
 
 	users.SyncBackendSourcePermissionsMap(user)
+	if !user.Permissions.Admin {
+		settings.ExpandBackendScopesForCreateUserDir(user)
+	}
+
+	applySidebarLinkDefaults(user)
+
+	applyToolAccessDefaults(user)
 
 	if links, changed := usersidebar.PrepareSidebarLinksForPersist(user.SidebarLinks, user.BackendScopes); changed {
 		user.SidebarLinks = links
@@ -342,6 +433,15 @@ func UpdateUser(user *users.User, plaintextPassword string, fields ...string) er
 		if changed {
 			existingUser.SidebarLinks = links
 		}
+		if enforcedErr := usersidebar.ValidateEnforcedSidebarLinks(existingUser.SidebarLinks, existingUser.BackendScopes, EffectiveSidebarLinkDefaults(), existingUser.Permissions.Admin); enforcedErr != nil {
+			return enforcedErr
+		}
+	}
+
+	if FieldListIncludes(fields, "toolAccess") {
+		if enforcedErr := toolaccess.ValidateEnforcedToolAccess(existingUser, EffectiveToolAccessDefaults()); enforcedErr != nil {
+			return enforcedErr
+		}
 	}
 
 	return commitUserUpdate(existingUser, storedSnapshot, sourceDefaults, sourceEnforced)
@@ -363,10 +463,49 @@ func commitUserUpdate(existingUser, storedSnapshot *users.User, sourceDefaults u
 	if err := settings.ValidateUserScopePermissionsAgainstEnforced(existingUser, sourceDefaults, sourceEnforced); err != nil {
 		return err
 	}
+	if err := usersidebar.ValidateEnforcedSidebarLinks(existingUser.SidebarLinks, existingUser.BackendScopes, EffectiveSidebarLinkDefaults(), existingUser.Permissions.Admin); err != nil {
+		return err
+	}
+	toolaccess.MergeEnforcedToolAccess(existingUser, EffectiveToolAccessDefaults())
+	if err := toolaccess.ValidateEnforcedToolAccess(existingUser, EffectiveToolAccessDefaults()); err != nil {
+		return err
+	}
+
+	for _, bs := range existingUser.BackendScopes {
+		if bs.Quota == nil || bs.Quota.LimitBytes <= 0 {
+			continue
+		}
+		meter := bs.Quota.Meter
+		if meter == "" {
+			meter = quota.MeterIndexScope
+		}
+		sourceName := ""
+		if src, ok := settings.Config.Server.SourceMap[bs.Path]; ok {
+			sourceName = src.Name
+		}
+		if sourceName != "" {
+			if err := quota.ValidateConfiguredMeter(sourceName, meter); err != nil {
+				return fmt.Errorf("scope quota: %w", err)
+			}
+		}
+	}
+
+	for _, bs := range existingUser.BackendScopes {
+		if bs.Quota != nil && bs.Quota.LimitBytes > 0 && bs.Quota.ID == "" {
+			bs.Quota.ID = uuid.New().String()
+		}
+	}
+
+	removedQuotaIDs := removedScopeQuotaIDs(storedSnapshot, existingUser)
 
 	if oldUsername != existingUser.Username {
 		if err := sqlDb.UpdateUserUsername(oldUsername, existingUser); err != nil {
 			return err
+		}
+		if accessDb != nil {
+			if err := renameUserInAccess(oldUsername, existingUser); err != nil {
+				return err
+			}
 		}
 		if oldUserID != 0 && oldUserID != existingUser.ID {
 			userRecordCache.Delete(userCacheKeyID(oldUserID))
@@ -376,8 +515,66 @@ func commitUserUpdate(existingUser, storedSnapshot *users.User, sourceDefaults u
 		return err
 	}
 
+	for _, id := range removedQuotaIDs {
+		if err := OnUserScopeQuotaRemoved(id); err != nil {
+			return err
+		}
+	}
+	for _, bs := range existingUser.BackendScopes {
+		if err := OnUserScopeQuotaChanged(bs.Quota); err != nil {
+			return err
+		}
+	}
+
 	putUserInCache(existingUser)
 	return nil
+}
+
+// renameUserInAccess renames the user in group memberships and path rules after the SQL rename
+// has been written. On failure every earlier step is reverted (keeping the other updated fields)
+// so the stores never disagree about which username owns the memberships.
+func renameUserInAccess(oldUsername string, updated *users.User) error {
+	revertSQL := func() {
+		reverted := *updated
+		reverted.Username = oldUsername
+		if err := sqlDb.UpdateUser(&reverted); err != nil {
+			logger.Errorf("failed to revert username %q to %q after rename failure: %v", updated.Username, oldUsername, err)
+		}
+	}
+	if err := accessDb.RenameUserInGroups(oldUsername, updated.Username); err != nil {
+		revertSQL()
+		return fmt.Errorf("failed to rename user in groups: %w", err)
+	}
+	if err := accessDb.RenameUserInRules(oldUsername, updated.Username); err != nil {
+		if revErr := accessDb.RenameUserInGroups(updated.Username, oldUsername); revErr != nil {
+			logger.Errorf("failed to revert group memberships for %q after rename failure: %v", oldUsername, revErr)
+		}
+		revertSQL()
+		return fmt.Errorf("failed to rename user in access rules: %w", err)
+	}
+	return nil
+}
+
+func removedScopeQuotaIDs(before, after *users.User) []string {
+	oldByPath := map[string]string{}
+	for _, bs := range before.BackendScopes {
+		if bs.Quota != nil && bs.Quota.LimitBytes > 0 && bs.Quota.ID != "" {
+			oldByPath[bs.Path] = bs.Quota.ID
+		}
+	}
+	newByPath := map[string]string{}
+	for _, bs := range after.BackendScopes {
+		if bs.Quota != nil && bs.Quota.LimitBytes > 0 && bs.Quota.ID != "" {
+			newByPath[bs.Path] = bs.Quota.ID
+		}
+	}
+	var removed []string
+	for path, id := range oldByPath {
+		if newByPath[path] != id {
+			removed = append(removed, id)
+		}
+	}
+	return removed
 }
 
 // fieldListPatchesBackendScopes reports whether fields include persisted scope paths (JSON tag
@@ -445,6 +642,7 @@ func applyScopesFromAPI(user *users.User) error {
 			return convErr
 		}
 		user.BackendScopes = backend
+		user.DeclinedDefaultSources = settings.ComputeDeclinedDefaultSources(user.BackendScopes)
 	} else if len(user.SourcePermissions) > 0 {
 		backendPerms, convErr := users.APISourcePermsToBackend(user.SourcePermissions)
 		if convErr != nil {
@@ -503,6 +701,9 @@ func DeleteUser(id uint64) error {
 		return fmt.Errorf("user not found in state")
 	}
 
+	if err := removeUserAccess(user.Username); err != nil {
+		return err
+	}
 	if err := sqlDb.DeleteUserByID(id); err != nil {
 		return err
 	}
@@ -527,6 +728,9 @@ func DeleteUserByUsername(username string) error {
 	}
 
 	uid := user.ID
+	if err := removeUserAccess(username); err != nil {
+		return err
+	}
 	if err := sqlDb.DeleteUserByUsername(username); err != nil {
 		return err
 	}
@@ -536,7 +740,23 @@ func DeleteUserByUsername(username string) error {
 	if accessDb != nil && uid != 0 {
 		_ = accessDb.RemoveHashedTokensForUser(uid)
 	}
+	return nil
+}
 
+// removeUserAccess strips a username from group memberships and path rules before the user row is
+// deleted. Each step rolls itself back on failure and any error aborts the delete, so a reused
+// username can never inherit leftovers. The failure mode is fail-safe: if the later SQL delete
+// fails the user only loses access, and a retry is idempotent.
+func removeUserAccess(username string) error {
+	if accessDb == nil {
+		return nil
+	}
+	if err := accessDb.RemoveUserFromAllGroups(username); err != nil {
+		return fmt.Errorf("failed to remove user from groups: %w", err)
+	}
+	if err := accessDb.RemoveAllRulesForUser(username); err != nil {
+		return fmt.Errorf("failed to remove user from access rules: %w", err)
+	}
 	return nil
 }
 

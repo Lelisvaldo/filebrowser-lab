@@ -7,8 +7,11 @@
     </div>
     <div v-show="!creating">
       <p>{{ $t("files.newFolderMessage") }}</p>
-      <input aria-label="New Folder Name" class="input" type="text" @keyup.enter="submit" v-model.trim="name"
-        v-focus />
+      <div class="new-dir-input-row">
+        <i class="primary-icons material-symbols file-type-icon" aria-hidden="true">folder</i>
+        <input aria-label="New Folder Name" class="input" type="text" @keyup.enter="submit" v-model.trim="name"
+          v-focus />
+      </div>
     </div>
   </div>
 
@@ -44,6 +47,10 @@ export default {
     LoadingSpinner,
   },
   props: {
+    promptId: {
+      type: [String, Number],
+      default: null,
+    },
     redirect: {
       type: Boolean,
       default: true,
@@ -136,6 +143,7 @@ export default {
 
         if (getters.isShare()) {
           await resourcesApi.postPublic(state.shareInfo?.hash, newPath, "", overwrite, undefined, {}, true);
+          state.pendingHighlight = { path: newPath, source: state.shareInfo?.hash };
           mutations.setReload(true);
           mutations.closeTopPrompt();
           this.creating = false;
@@ -144,6 +152,7 @@ export default {
           return;
         }
         await resourcesApi.post(source, newPath, "", overwrite, undefined, {}, true);
+        state.pendingHighlight = { path: newPath, source };
         mutations.setReload(true);
         mutations.closeTopPrompt();
 
@@ -175,6 +184,7 @@ export default {
 
                       if (getters.isShare()) {
                         await resourcesApi.postPublic(state.shareInfo?.hash, newPath, "", false, undefined, {}, true);
+                        state.pendingHighlight = { path: newPath, source: state.shareInfo?.hash };
                         mutations.setReload(true);
                         mutations.closeTopPrompt(); // close conflict prompt
                         mutations.closeTopPrompt(); // close new dir prompt
@@ -184,6 +194,7 @@ export default {
                         return;
                       }
                       await resourcesApi.post(source, newPath, "", false, undefined, {}, true);
+                      state.pendingHighlight = { path: newPath, source };
                       mutations.setReload(true);
                       mutations.closeTopPrompt(); // close conflict prompt
                       mutations.closeTopPrompt(); // close new dir prompt
@@ -237,5 +248,19 @@ export default {
 
 .card-content {
   position: relative;
+}
+
+.new-dir-input-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+}
+
+.new-dir-input-row .input {
+  flex: 1;
+}
+
+.file-type-icon {
+  flex-shrink: 0;
 }
 </style>

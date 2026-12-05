@@ -248,12 +248,12 @@ func createConfig(configpath string, noInput bool) error {
 	}
 	adminUsername := askQuestion(reader, "What should the default admin username be?", "admin")
 	if adminUsername != "admin" {
-		config.Auth.AdminUsername = adminUsername
+		config.Auth.Methods.PasswordAuth.AdminUsername = adminUsername
 	}
 	const adminPasswordGenerateDefault = "generate on startup"
 	adminPassword := askQuestion(reader, "What should the default admin password be?", adminPasswordGenerateDefault)
 	if adminPassword != "" && !strings.EqualFold(adminPassword, adminPasswordGenerateDefault) {
-		config.Auth.AdminPassword = adminPassword
+		config.Auth.Methods.PasswordAuth.AdminPassword = adminPassword
 	}
 
 	modifyDefault := askYesNoQuestion(reader, "Should a new user be able to modify content by default?", "no")
@@ -303,10 +303,10 @@ func generateSetupConfigYAML(config *settings.Settings) (string, error) {
 	for _, path := range embeddedPaths {
 		embeddedYaml, err := os.ReadFile(path)
 		if err == nil && len(embeddedYaml) > 0 {
-			return settings.GenerateConfigYamlWithEmbedded(config, true, false, false, string(embeddedYaml), nil)
+			return settings.GenerateConfigYamlWithEmbedded(config, true, false, false, string(embeddedYaml))
 		}
 	}
-	return settings.GenerateConfigYaml(config, true, false, false, nil)
+	return settings.GenerateConfigYaml(config, true, false, false)
 }
 
 func generateYaml() {

@@ -27,9 +27,9 @@
     <div class="shortcut-section">
       <h3 class="section-title">🎨 {{ $t("general.background") }}</h3> <!-- eslint-disable-line @intlify/vue-i18n/no-raw-text -->
       <div class="color-control">
-        <input 
-          type="color" 
-          :value="backgroundColor" 
+        <input
+          type="color"
+          :value="backgroundColor"
           @input="handleBackgroundChange"
           class="color-picker-input"
           :title="$t('threejs.changeBackground')"
@@ -44,6 +44,10 @@
 export default {
   name: "threeJSControls",
   props: {
+    promptId: {
+      type: [String, Number],
+      default: null,
+    },
     backgroundColor: {
       type: String,
       required: true,
@@ -93,7 +97,7 @@ export default {
   font-size: 0.95em;
   font-weight: 600;
   color: var(--textPrimary);
-  margin: 0 0 0.75em 0;
+  margin: 0 0 0.75em;
   padding-bottom: 0.5em;
   border-bottom: 1px solid var(--divider);
 }
@@ -108,7 +112,7 @@ export default {
 }
 
 .shortcut-item:hover {
-  background-color: var(--surfaceSecondary);
+  background-color: var(--hoverOverlay);
 }
 
 .shortcut-item kbd {
@@ -123,7 +127,7 @@ export default {
   background-color: var(--surfaceSecondary);
   border: 1px solid var(--divider);
   border-radius: 4px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 10%);
   text-align: center;
 }
 
@@ -164,7 +168,7 @@ export default {
 }
 
 /* Responsive adjustments */
-@media (max-width: 768px) {
+@media (width <= 768px) {
   .shortcut-item kbd {
     min-width: 70px;
     font-size: 0.8em;

@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"mime"
 	"net/http"
 	"net/url"
@@ -76,11 +77,55 @@ func labReal(d *Context, source, p, need string) (string, int, error) {
 	if !state.AccessPermitted(idx.Path, utils.IndexPathFromNormalized(full, true), d.User.Username) {
 		return "", http.StatusForbidden, fmt.Errorf("acesso negado a %s", p)
 	}
-	real, _, err := idx.GetRealPath(full)
+	// resolve atalhos e recusa o que sair do escopo do usuário (mesma contenção do Quantum v2.1)
+	real, err := idx.GetRealPathForMutation(scope, full)
 	if err != nil {
 		return "", http.StatusNotFound, fmt.Errorf("caminho não encontrado: %v", err)
 	}
+	fi, err := os.Stat(real)
+	if err != nil {
+		return "", http.StatusNotFound, fmt.Errorf("caminho não encontrado: %s", p)
+	}
+	if !state.AccessPermittedAtRealPath(idx, d.User.Username, real, fi.IsDir()) {
+		return "", http.StatusForbidden, fmt.Errorf("acesso negado a %s", p)
+	}
 	return real, 0, nil
+}
+
+// labSemAtalho recusa rel (dentro de base) se algum trecho já existente for um atalho (link simbólico):
+// gravar ou ler através dele poderia sair da pasta do usuário.
+func labSemAtalho(base, rel string) error {
+	p := base
+	for _, seg := range strings.Split(rel, "/") {
+		if seg == "" || seg == "." {
+			continue
+		}
+		p = filepath.Join(p, seg)
+		fi, err := os.Lstat(p)
+		if os.IsNotExist(err) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			return fmt.Errorf("há um atalho (link simbólico) em %q; por segurança a operação não é feita", rel)
+		}
+	}
+	return nil
+}
+
+// labArvoreSemAtalho recusa um item (arquivo ou pasta) que seja ou contenha atalhos: o 7-Zip os seguiria.
+func labArvoreSemAtalho(dir, name string) error {
+	return filepath.WalkDir(filepath.Join(dir, name), func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if e.Type()&fs.ModeSymlink != 0 {
+			return fmt.Errorf("%q contém atalhos (links simbólicos); por segurança não é compactado", name)
+		}
+		return nil
+	})
 }
 
 // labInner normaliza um caminho de dentro do compactado: sem "..", sem barra inicial, com "/".
@@ -148,10 +193,10 @@ type labEntry struct {
 }
 
 type labRaw struct {
-	path, mod  string
-	dir, enc   bool
-	link       bool
-	size       int64
+	path, mod string
+	dir, enc  bool
+	link      bool
+	size      int64
 }
 
 func labList(ctx context.Context, archive, pw string) ([]labRaw, error) {
@@ -609,6 +654,9 @@ func labArchiveCreateHandler(w http.ResponseWriter, r *http.Request, d *Context)
 		if _, e := os.Lstat(filepath.Join(realDir, n)); e != nil {
 			return http.StatusNotFound, fmt.Errorf("não achei %s", n)
 		}
+		if e := labArvoreSemAtalho(realDir, n); e != nil {
+			return http.StatusBadRequest, e
+		}
 		args = append(args, n)
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), labArchiveTimeout)
@@ -661,6 +709,9 @@ func labArchiveExtractHandler(w http.ResponseWriter, r *http.Request, d *Context
 	for _, e := range raws {
 		if e.link {
 			return http.StatusBadRequest, fmt.Errorf("este compactado contém atalhos (links simbólicos); por segurança não é extraído")
+		}
+		if err := labSemAtalho(destReal, strings.ReplaceAll(e.path, "\\", "/")); err != nil {
+			return http.StatusBadRequest, err
 		}
 		total += e.size
 	}

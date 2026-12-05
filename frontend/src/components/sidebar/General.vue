@@ -32,7 +32,7 @@
     </div>
 
     <div v-if="!disableQuickToggles" class="card-wrapper" @mouseleave="hideTooltip">
-      <div class="quick-toggles" :class="{ 'extra-padding': hasCreateOptions }">
+      <div class="quick-toggles" :class="{ 'extra-padding': hasCreateOptions || isAdvancedSearch }">
         <div class="clickable" :class="{ active: user?.singleClick }" @click="toggleClick"
           @mouseenter="showTooltip($event, $t('index.toggleClick'))" @mouseleave="hideTooltip" v-if="!isInvalidShare">
           <i class="material-symbols">ads_click</i>
@@ -52,7 +52,7 @@
     <!-- Sidebar file actions -->
     <transition v-if="shareInfo.shareType !== 'upload'" name="expand" @before-enter="beforeEnter" @enter="enter"
       @leave="leave">
-      <div v-if="!hideSidebarFileActions && isListingView" class="card-wrapper">
+      <div v-if="showFileActions" class="card-wrapper">
         <button type="button" @click="openContextMenu" aria-label="File-Actions" data-testid="file-actions-button" class="action file-actions">
           <i class="material-symbols">add</i>
           {{ $t("sidebar.fileActions") }}
@@ -81,6 +81,7 @@ import {
 } from "@/utils/tooltipHelp.js";
 import SidebarLinks from "./Links.vue";
 import { url } from "@/utils";
+import { expandLeave } from "@/utils/expandTransition";
 
 export default {
   name: "SidebarGeneral",
@@ -111,6 +112,14 @@ export default {
     disableQuickToggles: () => state.user?.disableQuickToggles,
     hideSidebarFileActions() {
       return state.user?.hideSidebarFileActions || getters.isInvalidShare() || !this.hasCreateOptions;
+    },
+    isAdvancedSearch: () => getters.currentTool()?.component === "AdvancedSearch",
+    showFileActions() {
+      // Advanced search offers the actions for the selected results (not create), so it doesn't depend on create permissions.
+      if (this.isAdvancedSearch) {
+        return !state.user?.hideSidebarFileActions && !getters.isShare();
+      }
+      return !this.hideSidebarFileActions && this.isListingView;
     },
     settingsAllowed: () => !state.user?.disableSettings,
     isSettings: () => getters.isSettings(),
@@ -147,6 +156,11 @@ export default {
   },
   methods: {
     openContextMenu() {
+      // In advanced search the menu acts on the current selection of results, so keep it.
+      if (this.isAdvancedSearch) {
+        mutations.showPrompt({ name: "ContextMenu", props: { showCentered: true } });
+        return;
+      }
       mutations.resetSelected();
       mutations.showPrompt({
         name: "ContextMenu",
@@ -222,18 +236,10 @@ export default {
       });
     },
     leave(el, done) {
-      requestAnimationFrame(() => {
-        el.style.maxHeight = `${el.scrollHeight}px`;
-        void el.offsetHeight;
-        el.style.maxHeight = '0';
-        el.style.opacity = '0';
-
-        const onTransitionEnd = () => {
-          done();
-          el.removeEventListener('transitionend', onTransitionEnd);
-        };
-        el.addEventListener('transitionend', onTransitionEnd);
-      });
+      // Finish on a timer, not transitionend: a card shown on first render never ran enter() and has no
+      // transition, and sidebar resizing sets `transition: none`. Either way transitionend never fires,
+      // done() is never called, and the card stays mounted, invisible but still clickable.
+      expandLeave(el, done, 200);
     },
     showTooltip(event, text) {
       if (text) {
@@ -283,6 +289,12 @@ export default {
   padding: 1em;
 }
 
+.inner-card {
+  display: flex;
+  align-items: center;
+  padding: 0 !important;
+}
+
 .sources .inner-card {
   display: flex;
   justify-content: center;
@@ -297,6 +309,10 @@ export default {
   transform: translateZ(0);
 }
 
+.file-actions i {
+  padding: 0 !important;
+}
+
 .quick-toggles div i {
   font-size: 2em;
   padding: 0.25em;
@@ -306,7 +322,6 @@ export default {
 
 button.action {
   border-radius: 0.5em;
-  transform: translateZ(0);
 }
 
 .quick-toggles .active {
@@ -315,19 +330,13 @@ button.action {
   color: white;
 }
 
-.inner-card {
-  display: flex;
-  align-items: center;
-  padding: 0px !important;
-}
-
 .card-wrapper {
   display: flex !important;
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  padding: 0em !important;
-  border-radius: 1em;
+  padding: 0 !important;
+  border-radius: var(--borderRadius);
 }
 
 .headline-card {
@@ -363,10 +372,6 @@ button.action {
   display: flex !important;
   align-items: center;
   justify-content: center;
-}
-
-.file-actions i {
-  padding: 0em !important;
 }
 
 .extra-padding {

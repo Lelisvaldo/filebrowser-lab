@@ -368,12 +368,12 @@ export default {
   font-family: inherit;
   font-size: 1em;
   margin: 0;
-  background: var(--surfacePrimary);
+  background: color-mix(in srgb, var(--surfacePrimary), transparent 20%);
   border: 1px solid var(--divider);
   outline: 1px solid var(--divider);
   outline-offset: -1px;
   overflow: hidden;
-  box-shadow: 0 0 5px rgba(0, 0, 0, 0.05);
+  box-shadow: 0 0 5px rgb(0 0 0 / 5%);
 }
 
 .settings-table thead th,
@@ -411,27 +411,31 @@ body.rtl .settings-table tr > *:last-child {
 
 .settings-table thead th.settings-table__th {
   color: var(--primaryColor);
-  background: color-mix(in srgb, var(--primaryColor) 12%, var(--surfacePrimary));
+  background: color-mix(in srgb, var(--primaryColor) 12%, var(--surfacePrimary) 10%);
   cursor: pointer;
   user-select: none;
   position: relative;
   padding-inline-end: 1.75em;
-  transition: 0.1s ease all;
+  transition: background 0.1s ease;
+}
+
+.settings-table--loading thead th.settings-table__th {
+  pointer-events: none;
 }
 
 .settings-table thead th.settings-table__th:hover {
-  background: color-mix(in srgb, var(--primaryColor) 22%, var(--surfacePrimary));
+  background: color-mix(in srgb, var(--primaryColor) 22%, var(--surfacePrimary) 10%);
 }
 
 .settings-table thead th.settings-table__th--nosort {
   color: var(--primaryColor);
-  background: color-mix(in srgb, var(--primaryColor) 12%, var(--surfacePrimary));
+  background: color-mix(in srgb, var(--primaryColor) 12%, var(--surfacePrimary) 10%);
   cursor: default;
   user-select: auto;
 }
 
 .settings-table thead th.settings-table__th--nosort:hover {
-  background: color-mix(in srgb, var(--primaryColor) 12%, var(--surfacePrimary));
+  background: color-mix(in srgb, var(--primaryColor) 15%, var(--surfacePrimary) 10%);
 }
 
 .settings-table thead th.settings-table__th--unified,
@@ -460,12 +464,16 @@ body.rtl .settings-table thead th.settings-table__th--unified {
   opacity: 1;
 }
 
+.settings-table__loading-row:hover td {
+  background-color: transparent;
+}
+
 .settings-table tbody tr:last-child td {
   border-bottom: none;
 }
 
 .settings-table tbody tr:hover td {
-  background-color: var(--surfaceSecondary);
+  background-color: var(--hoverOverlay);
 }
 
 .settings-table__row--clickable {
@@ -475,10 +483,6 @@ body.rtl .settings-table thead th.settings-table__th--unified {
 .settings-table__row--clickable:focus-visible {
   outline: 2px solid var(--primaryColor);
   outline-offset: -2px;
-}
-
-.settings-table--loading thead th.settings-table__th {
-  pointer-events: none;
 }
 
 .settings-table__loading-cell {
@@ -494,10 +498,6 @@ body.rtl .settings-table thead th.settings-table__th--unified {
   align-items: center;
   justify-content: center;
   margin: 1em;
-}
-
-.settings-table__loading-row:hover td {
-  background-color: transparent;
 }
 
 .settings-table__td--narrow {

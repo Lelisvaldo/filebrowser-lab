@@ -47,9 +47,13 @@ export function sectionsFromFlatUser(user) {
       singleClick: !!u.singleClick,
       hideFileExt: u.hideFileExt || "",
       showCopyPath: !!u.showCopyPath,
+      showTypeColumn: !!u.showTypeColumn,
+      showCreationDateColumn: !!u.showCreationDateColumn,
       deleteAfterArchive: !!u.deleteAfterArchive,
       viewMode: u.viewMode,
       gallerySize: u.gallerySize,
+      promptRightCloseButton: !!u.promptRightCloseButton,
+      newFileTemplate: Array.isArray(u.newFileTemplate) ? [...u.newFileTemplate] : [],
     },
     preview: {
       image: boolPtr(preview.image),
@@ -64,7 +68,6 @@ export function sectionsFromFlatUser(user) {
     },
     fileViewer: {
       autoplayMedia: boolPtr(preview.autoplayMedia),
-      editorQuickSave: !!u.editorQuickSave,
       preferEditorForMarkdown: !!u.preferEditorForMarkdown,
       debugOffice: !!u.debugOffice,
       disableViewingExt: u.disableViewingExt || "",
@@ -84,6 +87,7 @@ export function sectionsFromFlatUser(user) {
       requirePasswordChange: !!u.requirePasswordChange,
       disableSettings: !!u.disableSettings,
       disableUpdateNotifications: !!u.disableUpdateNotifications,
+      showAdvancedProfile: !!u.showAdvancedProfile,
       loginMethod: u.loginMethod || "",
       permissions: { ...(u.permissions || {}) },
     },
@@ -117,6 +121,7 @@ export function applySectionsToFlatUser(user, sections) {
     : !!sidebar.showTools;
 
   user.deleteWithoutConfirming = !!listing.deleteWithoutConfirming;
+  user.promptRightCloseButton = !!listing.promptRightCloseButton;
   user.dateFormat = !!listing.dateFormat;
   user.showHidden = !!listing.showHidden;
   user.quickDownload = !!listing.quickDownload;
@@ -124,6 +129,8 @@ export function applySectionsToFlatUser(user, sections) {
   user.singleClick = !!listing.singleClick;
   user.hideFileExt = listing.hideFileExt || "";
   user.showCopyPath = !!listing.showCopyPath;
+  user.showTypeColumn = !!listing.showTypeColumn;
+  user.showCreationDateColumn = !!listing.showCreationDateColumn;
   user.deleteAfterArchive = !!listing.deleteAfterArchive;
   if (listing.viewMode !== undefined) {
     user.viewMode = listing.viewMode;
@@ -131,6 +138,7 @@ export function applySectionsToFlatUser(user, sections) {
   if (listing.gallerySize !== undefined) {
     user.gallerySize = listing.gallerySize;
   }
+  user.newFileTemplate = Array.isArray(listing.newFileTemplate) ? [...listing.newFileTemplate] : [];
 
   user.preview.image = boolPtr(preview.image);
   user.preview.video = boolPtr(preview.video);
@@ -143,7 +151,6 @@ export function applySectionsToFlatUser(user, sections) {
   user.disablePreviewExt = preview.disablePreviewExt || "";
 
   user.preview.autoplayMedia = boolPtr(fileViewer.autoplayMedia);
-  user.editorQuickSave = !!fileViewer.editorQuickSave;
   user.preferEditorForMarkdown = !!fileViewer.preferEditorForMarkdown;
   user.debugOffice = !!fileViewer.debugOffice;
   user.disableViewingExt = fileViewer.disableViewingExt || "";
@@ -169,6 +176,9 @@ export function applySectionsToFlatUser(user, sections) {
   }
   if (account.disableUpdateNotifications !== undefined) {
     user.disableUpdateNotifications = !!account.disableUpdateNotifications;
+  }
+  if (account.showAdvancedProfile !== undefined) {
+    user.showAdvancedProfile = !!account.showAdvancedProfile;
   }
   if (account.loginMethod) {
     user.loginMethod = account.loginMethod;
@@ -204,12 +214,17 @@ const FLAT_PROFILE_FIELD_ENFORCED_PATHS = {
   disableSearchOptions: ["search", "disableOptions"],
   hideSidebarFileActions: ["sidebar", "hideFileActions"],
   showCopyPath: ["listing", "showCopyPath"],
+  showTypeColumn: ["listing", "showTypeColumn"],
+  showCreationDateColumn: ["listing", "showCreationDateColumn"],
   hideFilesInTree: ["sidebar", "hideFiles"],
-  editorQuickSave: ["fileViewer", "editorQuickSave"],
   showSelectMultiple: ["listing", "showSelectMultiple"],
   debugOffice: ["fileViewer", "debugOffice"],
   viewMode: ["listing", "viewMode"],
   gallerySize: ["listing", "gallerySize"],
+  showAdvancedProfile: ["account", "showAdvancedProfile"],
+  lockPassword: ["account", "lockPassword"],
+  disableSettings: ["account", "disableSettings"],
+  disableUpdateNotifications: ["account", "disableUpdateNotifications"],
 };
 
 function enforcedFlagAt(enforced, section, field) {

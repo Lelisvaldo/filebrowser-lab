@@ -12,6 +12,8 @@ definitions:
     type: object
   indexing.SearchResult:
     properties:
+      created:
+        type: string
       hasPreview:
         type: boolean
       modified:
@@ -34,6 +36,9 @@ definitions:
         type: object
       content:
         description: text content of a file, if requested
+        type: string
+      created:
+        description: filesystem birth time, nil when unavailable
         type: string
       files:
         description: files in the directory with optional metadata
@@ -101,6 +106,9 @@ definitions:
     type: object
   iteminfo.ExtendedItemInfo:
     properties:
+      created:
+        description: filesystem birth time, nil when unavailable
+        type: string
       hasPreview:
         description: whether the file has a thumbnail preview
         type: boolean
@@ -132,6 +140,9 @@ definitions:
     type: object
   iteminfo.FileInfo:
     properties:
+      created:
+        description: filesystem birth time, nil when unavailable
+        type: string
       files:
         description: files in the directory with optional metadata
         items:
@@ -169,6 +180,9 @@ definitions:
     type: object
   iteminfo.ItemInfo:
     properties:
+      created:
+        description: filesystem birth time, nil when unavailable
+        type: string
       hasPreview:
         description: whether the file has a thumbnail preview
         type: boolean
@@ -190,14 +204,6 @@ definitions:
       type:
         description: type of the file, either "directory" or a file mimetype
         type: string
-    type: object
-  iteminfo.Lyric:
-    properties:
-      text:
-        type: string
-      timestamp:
-        description: milliseconds
-        type: integer
     type: object
   iteminfo.MediaMetadata:
     properties:
@@ -227,11 +233,6 @@ definitions:
       hasLyrics:
         description: checks if lyrics are available without parse them
         type: boolean
-      lyrics:
-        description: lyrics (from embedded tags or .lrc files)
-        items:
-          $ref: '#/definitions/iteminfo.Lyric'
-        type: array
       title:
         description: track/video title
         type: string
@@ -263,12 +264,12 @@ definitions:
   settings.Auth:
     properties:
       adminPassword:
-        description: 'secret: the password of the admin user. If not set, the default
-          is "admin".'
+        description: 'deprecated: use auth.methods.password.adminPassword. secret:
+          password-auth admin password.'
         type: string
       adminUsername:
-        description: 'secret: the username of the admin user. If not set, the default
-          is "admin".'
+        description: 'deprecated: use auth.methods.password.adminUsername. secret:
+          password-auth admin username.'
         type: string
       key:
         description: 'secret: HMAC key for JWT tokens. If unset in config/env, one
@@ -359,6 +360,10 @@ definitions:
       path:
         description: path to SQLite database file
         type: string
+      quotas:
+        allOf:
+        - $ref: '#/definitions/settings.QuotasConfig'
+        description: quota counter batch flush configuration
     type: object
   settings.ExternalLink:
     properties:
@@ -470,6 +475,14 @@ definitions:
       socket:
         description: socket to listen on - eg. /var/run/filebrowser.sock
         type: string
+      socketFileMode:
+        description: octal mode for filesystem http.socket (default "0660"); ignored
+          for abstract sockets
+        type: string
+      socketGroup:
+        description: optional group name or numeric gid for the socket file (filesystem
+          sockets only)
+        type: string
       tlsCert:
         description: path to TLS cert
         type: string
@@ -480,6 +493,31 @@ definitions:
         description: 'honor X-Forwarded-* and X-Real-IP from a reverse proxy (default:
           false)'
         type: boolean
+      trustedProxies:
+        description: 'IPs/CIDRs of trusted proxies; forwarded client headers are only
+          honored when the socket peer matches one of these (default: empty = forwarded
+          headers ignored)'
+        items:
+          type: string
+        type: array
+      unixSocketTrustAllLocalPeers:
+        description: 'default false: set true to trust forwarded headers from any
+          local filesystem socket peer when allowlists are empty'
+        type: boolean
+      unixSocketTrustedGIDs:
+        items:
+          type: integer
+        type: array
+      unixSocketTrustedUIDs:
+        description: |-
+          UnixSocketTrustedUIDs and UnixSocketTrustedGIDs list peer credentials (Linux SO_PEERCRED) allowed to
+          present X-Forwarded-* on a filesystem http.socket listener. When both are empty, peers are not trusted
+          unless UnixSocketTrustAllLocalPeers is true (legacy; startup logs a warning). A GID allowlist trusts
+          every peer with that GID, not only a single reverse-proxy process. Abstract sockets (@name) never trust
+          forwarded headers.
+        items:
+          type: integer
+        type: array
     type: object
   settings.IndexSqlConfig:
     properties:
@@ -604,7 +642,7 @@ definitions:
           "phone"
         type: string
       userPassword:
-        description: Bind password for service account
+        description: 'secret: bind password for the LDAP service account'
         type: string
     type: object
   settings.LogConfig:
@@ -759,6 +797,14 @@ definitions:
     type: object
   settings.PasswordAuthConfig:
     properties:
+      adminPassword:
+        description: 'secret: password for admin auto-assigned admin account. If set,
+          reset on startup.'
+        type: string
+      adminUsername:
+        description: 'secret: admin username auto-assigned. If not set, the default
+          is "admin".'
+        type: string
       enabled:
         type: boolean
       enforcedOtp:
@@ -771,7 +817,8 @@ definitions:
       recaptcha:
         allOf:
         - $ref: '#/definitions/settings.Recaptcha'
-        description: recaptcha config, only used if signup is enabled
+        description: recaptcha config. If configured will show up the checkbox verification
+          in the login page
       signup:
         description: allow signups on login page if enabled -- not secure.
         type: boolean
@@ -813,13 +860,25 @@ definitions:
           "phone"
         type: string
     type: object
+  settings.QuotasConfig:
+    properties:
+      flushIntervalSeconds:
+        description: default 10
+        type: integer
+      flushMaxBuffers:
+        description: default 500
+        type: integer
+    type: object
   settings.Recaptcha:
     properties:
       host:
+        description: 'google recaptcha host, for example: https://www.google.com/recaptcha/api.js'
         type: string
       key:
+        description: v2 site key
         type: string
       secret:
+        description: 'secret: v2 secret key'
         type: string
     required:
     - host
@@ -837,6 +896,11 @@ definitions:
           docker must also mount a persistent volume to persist the cache (default:
           false)'
         type: boolean
+      cacheDirMaxSizeMB:
+        description: 'maximum size in MB of the preview cache (cacheDir/diskcache).
+          Past it, the least recently used files are deleted. 0 means no limit (default:
+          0)'
+        type: integer
       database:
         allOf:
         - $ref: '#/definitions/settings.Database'
@@ -877,6 +941,12 @@ definitions:
         description: number of concurrent image processing jobs used to create previews,
           default is 4.
         type: integer
+      searchResultsLimit:
+        description: 'maximum requested search results across all sources (default:
+          1000); quick search defaults to 100, advanced search to 500; size viewer
+          remains limited to 200'
+        minimum: 1
+        type: integer
       sources:
         items:
           $ref: '#/definitions/settings.Source'
@@ -896,11 +966,88 @@ definitions:
         $ref: '#/definitions/settings.Integrations'
       server:
         $ref: '#/definitions/settings.Server'
+      shareDefaults:
+        allOf:
+        - $ref: '#/definitions/settings.ShareDefaults'
+        description: optional defaults for new shares; managed in the UI
       userDefaults:
         allOf:
         - $ref: '#/definitions/settings.UserDefaults'
         description: optional signup/CLI defaults; per-user values are managed in
           the UI
+    type: object
+  settings.ShareDefaults:
+    properties:
+      allowCreate:
+        type: boolean
+      allowDelete:
+        type: boolean
+      allowModify:
+        type: boolean
+      allowReplacements:
+        type: boolean
+      allowedUsernames:
+        items:
+          type: string
+        type: array
+      banner:
+        type: string
+      description:
+        type: string
+      disableAnonymous:
+        type: boolean
+      disableDownload:
+        type: boolean
+      disableFileViewer:
+        type: boolean
+      disableLoginOption:
+        type: boolean
+      disableShareCard:
+        type: boolean
+      disableSidebar:
+        type: boolean
+      disableThumbnails:
+        type: boolean
+      downloadsLimit:
+        type: integer
+      enableOnlyOffice:
+        type: boolean
+      enforceDarkLightMode:
+        type: string
+      extractEmbeddedSubtitles:
+        type: boolean
+      favicon:
+        type: string
+      hideFileExt:
+        type: string
+      hideNavButtons:
+        type: boolean
+      keepAfterExpiration:
+        type: boolean
+      maxBandwidth:
+        type: integer
+      perUserDownloadLimit:
+        type: boolean
+      quickDownload:
+        type: boolean
+      quotaLimitBytes:
+        type: integer
+      shareTheme:
+        type: string
+      shareType:
+        type: string
+      showHidden:
+        type: boolean
+      sidebarLinks:
+        items:
+          $ref: '#/definitions/users.SidebarLink'
+        type: array
+      themeColor:
+        type: string
+      title:
+        type: string
+      viewMode:
+        type: string
     type: object
   settings.Source:
     properties:
@@ -1020,6 +1167,9 @@ definitions:
       requirePasswordChange:
         description: force password change at next password login
         type: boolean
+      showAdvancedProfile:
+        description: show advanced profile settings in the user profile page
+        type: boolean
     type: object
   settings.UserDefaultsAccountPermissions:
     properties:
@@ -1050,9 +1200,6 @@ definitions:
       disableViewingExt:
         description: comma separated list of file extensions to disable viewing for
         type: string
-      editorQuickSave:
-        description: show quick save button in editor
-        type: boolean
       preferEditorForMarkdown:
         description: prefer editor first for markdown files instead of the Markdown
           Viewer
@@ -1076,11 +1223,23 @@ definitions:
       hideFileExt:
         description: space separated list of file extensions to hide in UI
         type: string
+      newFileTemplate:
+        description: list of custom filenames that will be used as template for new
+          files
+        items:
+          type: string
+        type: array
+      promptRightCloseButton:
+        description: show the prompts close button on the right
+        type: boolean
       quickDownload:
         description: show icon to download in one click
         type: boolean
       showCopyPath:
         description: show copy path button in the context menu
+        type: boolean
+      showCreationDateColumn:
+        description: show the Creation date column in list and compact views
         type: boolean
       showHidden:
         description: show hidden files in the UI. On windows this includes files starting
@@ -1088,6 +1247,9 @@ definitions:
         type: boolean
       showSelectMultiple:
         description: show select multiple files on desktop
+        type: boolean
+      showTypeColumn:
+        description: show the Type column in list and compact views
         type: boolean
       singleClick:
         description: open directory on single click, also enables middle click to
@@ -1258,6 +1420,8 @@ definitions:
         $ref: '#/definitions/share.PinnedItems'
       quickDownload:
         type: boolean
+      quotaLimitBytes:
+        type: integer
       shareTheme:
         type: string
       shareType:
@@ -1373,6 +1537,14 @@ definitions:
         type: boolean
       quickDownload:
         type: boolean
+      quotaAvailableBytes:
+        type: integer
+      quotaLimitBytes:
+        type: integer
+      quotaReservedBytes:
+        type: integer
+      quotaUsedBytes:
+        type: integer
       shareTheme:
         type: string
       shareType:
@@ -1478,6 +1650,8 @@ definitions:
         type: boolean
       quickDownload:
         type: boolean
+      quotaLimitBytes:
+        type: integer
       shareTheme:
         type: string
       shareType:
@@ -1540,6 +1714,8 @@ definitions:
         type: string
       permissions:
         $ref: '#/definitions/users.SourceFilePermissions'
+      quota:
+        $ref: '#/definitions/users.ScopeQuota'
       scope:
         description: index path within that source
         type: string
@@ -1554,6 +1730,10 @@ definitions:
         type: integer
       uploadChunkSizeMb:
         type: integer
+      uploadStallTimeoutSeconds:
+        description: seconds without progress before an upload is paused, 0 uses the
+          default (10)
+        type: integer
     type: object
   users.FrontendScope:
     properties:
@@ -1562,6 +1742,8 @@ definitions:
         type: string
       permissions:
         $ref: '#/definitions/users.SourceFilePermissions'
+      quota:
+        $ref: '#/definitions/users.ScopeQuota'
       scope:
         description: index path within that source
         type: string
@@ -1610,9 +1792,10 @@ definitions:
       disableViewingExt:
         description: space separated list of file extensions to disable viewing for
         type: string
-      editorQuickSave:
-        description: show quick save button in editor
-        type: boolean
+      effectiveToolAccess:
+        additionalProperties:
+          type: boolean
+        type: object
       fileLoading:
         allOf:
         - $ref: '#/definitions/users.FileLoading'
@@ -1637,6 +1820,12 @@ definitions:
         type: boolean
       loginMethod:
         $ref: '#/definitions/users.LoginMethod'
+      newFileTemplate:
+        description: list of custom filenames that will be used as template for new
+          files
+        items:
+          type: string
+        type: array
       otpEnabled:
         type: boolean
       passkeyCredentials:
@@ -1657,6 +1846,9 @@ definitions:
         type: boolean
       preview:
         $ref: '#/definitions/users.Preview'
+      promptRightCloseButton:
+        description: show the prompts close button on the right
+        type: boolean
       quickDownload:
         description: show icon to download in one click
         type: boolean
@@ -1666,8 +1858,13 @@ definitions:
         items:
           $ref: '#/definitions/users.FrontendScope'
         type: array
+      showAdvancedProfile:
+        type: boolean
       showCopyPath:
         description: show copy path action in the context menu
+        type: boolean
+      showCreationDateColumn:
+        description: show the Creation date column in list and compact views
         type: boolean
       showFirstLogin:
         type: boolean
@@ -1681,6 +1878,9 @@ definitions:
       showToolsInSidebar:
         description: 'when false, sidebar hides links with category "tool" (default:
           true)'
+        type: boolean
+      showTypeColumn:
+        description: show the Type column in list and compact views
         type: boolean
       sidebarLinks:
         description: customizable sidebar links
@@ -1705,6 +1905,10 @@ definitions:
         description: 'theme color to use: eg. #ff0000, or var(--red), var(--purple),
           etc'
         type: string
+      toolAccess:
+        allOf:
+        - $ref: '#/definitions/users.ToolAccessMap'
+        description: per-tool access overrides
       username:
         type: string
       viewMode:
@@ -1796,6 +2000,17 @@ definitions:
         description: show thumbnail preview image for video files
         type: boolean
     type: object
+  users.ScopeQuota:
+    properties:
+      id:
+        type: string
+      limitBytes:
+        description: 0 = unlimited
+        type: integer
+      meter:
+        description: index_scope (indexed size) | accounted (tracked usage)
+        type: string
+    type: object
   users.SidebarLink:
     properties:
       category:
@@ -1838,6 +2053,10 @@ definitions:
       view:
         type: boolean
     type: object
+  users.ToolAccessMap:
+    additionalProperties:
+      type: boolean
+    type: object
   users.User:
     properties:
       apiKeys:
@@ -1869,6 +2088,10 @@ definitions:
       debugOffice:
         description: debug onlyoffice editor
         type: boolean
+      declinedDefaultSources:
+        items:
+          type: string
+        type: array
       deleteAfterArchive:
         description: delete source files after successful creation/extraction of archives
         type: boolean
@@ -1898,9 +2121,10 @@ definitions:
       disableViewingExt:
         description: space separated list of file extensions to disable viewing for
         type: string
-      editorQuickSave:
-        description: show quick save button in editor
-        type: boolean
+      effectiveToolAccess:
+        additionalProperties:
+          type: boolean
+        type: object
       fileLoading:
         allOf:
         - $ref: '#/definitions/users.FileLoading'
@@ -1927,6 +2151,12 @@ definitions:
         type: boolean
       loginMethod:
         $ref: '#/definitions/users.LoginMethod'
+      newFileTemplate:
+        description: list of custom filenames that will be used as template for new
+          files
+        items:
+          type: string
+        type: array
       otpEnabled:
         type: boolean
       passkeyCredentials:
@@ -1949,6 +2179,9 @@ definitions:
         type: boolean
       preview:
         $ref: '#/definitions/users.Preview'
+      promptRightCloseButton:
+        description: show the prompts close button on the right
+        type: boolean
       quickDownload:
         description: show icon to download in one click
         type: boolean
@@ -1958,8 +2191,13 @@ definitions:
         items:
           $ref: '#/definitions/users.FrontendScope'
         type: array
+      showAdvancedProfile:
+        type: boolean
       showCopyPath:
         description: show copy path action in the context menu
+        type: boolean
+      showCreationDateColumn:
+        description: show the Creation date column in list and compact views
         type: boolean
       showFirstLogin:
         type: boolean
@@ -1973,6 +2211,9 @@ definitions:
       showToolsInSidebar:
         description: 'when false, sidebar hides links with category "tool" (default:
           true)'
+        type: boolean
+      showTypeColumn:
+        description: show the Type column in list and compact views
         type: boolean
       sidebarLinks:
         description: customizable sidebar links
@@ -2001,6 +2242,10 @@ definitions:
         additionalProperties:
           $ref: '#/definitions/users.AuthToken'
         type: object
+      toolAccess:
+        allOf:
+        - $ref: '#/definitions/users.ToolAccessMap'
+        description: per-tool access overrides
       totpNonce:
         type: string
       totpSecret:
@@ -2140,6 +2385,13 @@ definitions:
         items:
           type: string
         type: array
+      members:
+        additionalProperties:
+          items:
+            type: string
+          type: array
+        description: Members maps group name to usernames; only set when ?members=true.
+        type: object
     type: object
   web.HttpResponse:
     properties:
@@ -2315,6 +2567,10 @@ definitions:
         description: 'Directory path on toSource to extract into (required). Example:
           "/projects/imported"'
         type: string
+      filenameEncoding:
+        description: Fallback ZIP filename encoding; explicit Unicode metadata takes
+          precedence.
+        type: string
       fromSource:
         description: 'Source name where the archive file lives (required). Example:
           "default"'
@@ -2323,6 +2579,9 @@ definitions:
         description: 'Path to the archive file on fromSource; .zip, .tar.gz, or .tgz
           (required). Example: "/downloads/data.zip"'
         type: string
+      preview:
+        description: Inspect ZIP names without writing or deleting files.
+        type: boolean
       toSource:
         description: 'Source name where contents will be extracted (optional; default:
           fromSource). Example: "restored"'
@@ -2550,7 +2809,8 @@ paths:
     delete:
       consumes:
       - application/json
-      description: Removes a user from a group.
+      description: Removes a user from a group. When the user parameter is omitted,
+        deletes the whole group and removes it from all access rules.
       parameters:
       - description: Group name
         in: query
@@ -2560,7 +2820,6 @@ paths:
       - description: User name
         in: query
         name: user
-        required: true
         type: string
       produces:
       - application/json
@@ -2579,7 +2838,7 @@ paths:
             additionalProperties:
               type: string
             type: object
-      summary: Remove a user from a group
+      summary: Remove a user from a group or delete a group
       tags:
       - Access
     post:
@@ -2617,6 +2876,50 @@ paths:
       summary: Add a user to a group
       tags:
       - Access
+    put:
+      consumes:
+      - application/json
+      description: Creates the group if missing and replaces its member list. When
+        create is true, a group that already exists returns 409.
+      parameters:
+      - description: Group name and full member list
+        in: body
+        name: body
+        required: true
+        schema:
+          properties:
+            create:
+              type: boolean
+            group:
+              type: string
+            members:
+              items:
+                type: string
+              type: array
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: Group saved; unknownMembers lists usernames with no matching
+            local user
+          schema:
+            type: object
+        "400":
+          description: Bad request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Conflict (group already exists when create is true)
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Create or update a group
+      tags:
+      - Access
   /api/access/groups:
     get:
       consumes:
@@ -2627,6 +2930,10 @@ paths:
         in: query
         name: user
         type: string
+      - description: Also return each group's member list (ignored when user is set)
+        in: query
+        name: members
+        type: boolean
       produces:
       - application/json
       responses:
@@ -2641,6 +2948,56 @@ paths:
               type: string
             type: object
       summary: Get all groups or groups for a user
+      tags:
+      - Access
+  /api/access/user-groups:
+    put:
+      consumes:
+      - application/json
+      description: Replaces all of a user's group memberships in one request. Every
+        group in the list must already exist.
+      parameters:
+      - description: Username and full group list
+        in: body
+        name: body
+        required: true
+        schema:
+          properties:
+            groups:
+              items:
+                type: string
+              type: array
+            user:
+              type: string
+          type: object
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: User groups updated
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "400":
+          description: Bad request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: User not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "500":
+          description: Internal server error
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Replace a user's group memberships
       tags:
       - Access
   /api/auth/login:
@@ -3277,8 +3634,8 @@ paths:
     get:
       consumes:
       - application/json
-      description: Returns parsed lyrics with optional timestamps from embedded tags
-        or sidecar .lrc files.
+      description: Returns raw lyrics text and its format (lrc, elrc, srt, vtt, embedded)
+        from a sidecar file or embedded tags.
       parameters:
       - description: Path to the directory or file
         in: query
@@ -3294,7 +3651,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: Lyrics array
+          description: Raw lyrics text and format
           schema:
             additionalProperties: true
             type: object
@@ -4202,6 +4559,8 @@ paths:
         - **path** (string, required): Path to the archive file (on fromSource). Must be .zip, .tar.gz, or .tgz. Example: `"/downloads/data.zip"`
         - **destination** (string, required): Directory path (on toSource) to extract into. Example: `"/projects/imported"`
         - **deleteAfter** (boolean, optional): If true, delete the archive file after successful extraction. Default: false. Example: `true`
+        - **filenameEncoding** (string, optional): Fallback ZIP filename encoding: utf-8, cp932, gb18030, big5, euc-kr, cp437, windows-1252. Unicode metadata takes precedence. Omit to use a suggestion; ambiguous encodings require a selection.
+        - **preview** (boolean, optional): Return ZIP encoding candidates and sample filenames without extracting or deleting anything. Requires the same source/destination permissions as extraction.
       parameters:
       - description: 'Request body: fromSource, toSource (optional), path, destination,
           deleteAfter (optional)'
@@ -4214,11 +4573,11 @@ paths:
       - application/json
       responses:
         "200":
-          description: 'Extracted; returns {\"path\": \"<destination path>\", \"source\":
-            \"<toSource>\"}'
+          description: 'Preview returns suggested and candidates; extraction returns
+            path and source. Extracted; returns {\"path\": \"<destination path>\",
+            \"source\": \"<toSource>\"}'
           schema:
-            additionalProperties:
-              type: string
+            additionalProperties: true
             type: object
         "400":
           description: Invalid request (e.g. missing required field, unsupported format)
@@ -4811,6 +5170,11 @@ paths:
         in: query
         name: useWildcard
         type: boolean
+      - description: Requested advanced search limit, capped by server.searchResultsLimit
+          (default 1000); omitted for quick search (100)
+        in: query
+        name: limit
+        type: integer
       - description: 'Optional: ''and'' to require all repeated ''terms'' match; default
           is OR'
         in: query
@@ -5072,7 +5436,7 @@ paths:
       - application/json
       responses:
         "200":
-          description: Lyrics array
+          description: Raw lyrics text and format
           schema:
             additionalProperties: true
             type: object
@@ -5225,6 +5589,11 @@ paths:
         in: query
         name: metadata
         type: string
+      - description: Optional checksum algorithm (md5, sha1, sha256, sha512); requires
+          a logged-in session
+        in: query
+        name: checksum
+        type: string
       produces:
       - application/json
       responses:
@@ -5232,6 +5601,12 @@ paths:
           description: File or directory metadata
           schema:
             $ref: '#/definitions/iteminfo.FileInfo'
+        "401":
+          description: Login required for checksum generation
+          schema:
+            additionalProperties:
+              type: string
+            type: object
         "403":
           description: Share unavailable or access denied
           schema:

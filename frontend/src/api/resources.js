@@ -1,21 +1,22 @@
-import { notify } from '@/notify'
-import { getters, mutations, state } from '@/store'
-import { globalVars } from '@/utils/constants'
-import { downloadManager } from '@/utils/downloadManager'
+import { notify } from "@/notify/index.ts"
+import { getters, mutations, state } from "@/store/index.ts"
+import { globalVars } from "@/utils/constants.js"
+import { downloadManager } from "@/utils/downloadManager.js"
 import {
   notifyDownloadComplete,
   notifyDownloadError,
-} from '@/utils/appNotifications'
-import { renew } from '@/utils/auth'
+} from "@/utils/appNotifications.js"
+import { renew } from "@/utils/auth.js"
 import { getApiPath, getPublicApiPath, getParentDir } from '@/utils/url.js'
-import { adjustedData, fetchURL } from './utils'
-import { rememberViewToken } from './viewToken'
-import { isMediaFile } from '@/utils/mediaFile'
-import { getObjectProperty } from '@/utils/object'
-import { getStreamURL, getStreamURLPublic } from './media'
+import { adjustedData, fetchURL } from "./utils.ts"
+import { rememberViewToken } from "./viewToken.js"
+import { isMediaFile } from "@/utils/mediaFile.js"
+import { isDirectoryItem } from "@/utils/directoryItem.js"
+import { getObjectProperty } from "@/utils/object.js"
+import { getStreamURL, getStreamURLPublic } from "./media.js"
 import { invalidateDirMetadataCache } from '@/utils/metadataCache.js'
 
-export { fetchPreviewImage } from '@/utils/previewRequests'
+export { fetchPreviewImage } from "@/utils/previewRequests.js"
 
 const VIEW_TOKEN_TTL_SECONDS = 15 * 60;
 const MOCK_DATA_SOURCE = 'mockData';
@@ -255,9 +256,9 @@ export async function bulkDelete(items) {
     const data = await response.json()
     // 200 = all succeeded, 207 = partial success (some succeeded, some failed)
     if (response.status === 200 || response.status === 207) {
-      items.forEach((item) => {
+      for (const item of items) {
         invalidateDirMetadataCache({ source: item.source, path: getParentDir(item.path) })
-      })
+      }
       return data
     }
     const error = new Error(data.message || response.statusText)
@@ -290,7 +291,7 @@ export async function download(format, files, shareHash = "") {
   const sizeThreshold = downloadChunkSizeMb * 1024 * 1024
 
   const isMultiItemArchive =
-    files.length > 1 || (files.length === 1 && files[0].isDir)
+    files.length > 1 || (files.length === 1 && isDirectoryItem(files[0]))
 
   const useChunkedArchive =
     downloadChunkSizeMb > 0 && isMultiItemArchive
@@ -298,7 +299,7 @@ export async function download(format, files, shareHash = "") {
   const useChunkedDownload =
     downloadChunkSizeMb > 0 &&
     files.length === 1 &&
-    !files[0].isDir &&
+    !isDirectoryItem(files[0]) &&
     files[0].size &&
     files[0].size >= sizeThreshold
 
@@ -444,7 +445,7 @@ async function resolveDownloadContentLength(url) {
 function archiveDisplayFileName(format, files) {
   const ext = format === 'zip' ? '.zip' : '.tar.gz'
   const first = files[0]
-  if (files.length === 1 && first.isDir) {
+  if (files.length === 1 && isDirectoryItem(first)) {
     const base =
       first.name ||
       (first.path?.split('/').filter(Boolean).pop()) ||
@@ -614,9 +615,14 @@ async function downloadChunkedArchive(url, format, files, filePaths, source, sha
   }
   const chunkSize = downloadChunkSizeMb * 1024 * 1024
   const fileName = archiveDisplayFileName(format, files)
-  const { size: fileSize, token } = await resolveDownloadContentLength(url)
+  const sizeProbeMessage = 'Could not determine archive size for chunked download'
+  const { size: fileSize, token } = await resolveDownloadContentLength(url).catch((error) => {
+    notifyDownloadError(fileName, error?.message || sizeProbeMessage)
+    throw error
+  })
   if (!fileSize || fileSize <= 0) {
-    throw new Error('Could not determine archive size for chunked download')
+    notifyDownloadError(fileName, sizeProbeMessage)
+    throw new Error(sizeProbeMessage)
   }
 
   const baseUrl = appendArchiveTokenToUrl(url, token)
@@ -712,12 +718,23 @@ async function downloadChunked(file, shareHash = "") {
   const baseUrl = window.origin + apiPath
 
   let fileSize = Number(file.size)
-  const { size: serverLen } = await resolveDownloadContentLength(baseUrl)
-  if (Number.isFinite(serverLen) && serverLen > 0) {
-    fileSize = serverLen
+  // Probe failures happen before a download entry exists, so report them here. Callers may
+  // suppress the error they rethrow (silentChunkedError), which would otherwise hide it.
+  try {
+    const { size: serverLen } = await resolveDownloadContentLength(baseUrl)
+    if (Number.isFinite(serverLen) && serverLen > 0) {
+      fileSize = serverLen
+    }
+  } catch (error) {
+    if (error?.name !== 'AbortError') {
+      notifyDownloadError(fileName, error?.message || 'Could not determine file size for chunked download')
+    }
+    throw error
   }
   if (!Number.isFinite(fileSize) || fileSize <= 0) {
-    throw new Error('Could not determine file size for chunked download')
+    const sizeError = 'Could not determine file size for chunked download'
+    notifyDownloadError(fileName, sizeError)
+    throw new Error(sizeError)
   }
 
   const queuedFile = { ...file, size: fileSize }
@@ -790,7 +807,8 @@ export function post(
   overwrite = false,
   onupload,
   headers = {},
-  isDir = false
+  isDir = false,
+  onsent
 ) {
   if (!source || source === undefined || source === null) {
     throw new Error('no source provided')
@@ -823,9 +841,9 @@ export function post(
         const resolvedPath = chunkUploadApiPath(apiPath, headers);
         request.open("POST", resolvedPath, true);
 
-        Object.entries(headers).forEach(([header, value]) => {
+        for (const [header, value] of Object.entries(headers)) {
           request.setRequestHeader(header, value);
-        });
+        }
         if (headers["X-File-Chunk-Offset"] !== undefined) {
           request.setRequestHeader("Connection", "close");
         }
@@ -839,6 +857,10 @@ export function post(
               onupload(percentComplete);
             }
           };
+        }
+        if (typeof onsent === "function") {
+          // The whole body has been sent; from here the server answers when it is done saving it.
+          request.upload.onload = () => onsent();
         }
 
         request.onload = () => {
@@ -854,14 +876,10 @@ export function post(
           }
           // Session expired mid-upload: renew once and retry the same body.
           if (request.status === 401 && !isRetry && !getters.isShare()) {
-            void renew()
-              .then(() => {
-                if (rejectIfAborted(reject)) {
-                  return;
-                }
-                return startRequest(true).then(resolve, reject);
-              })
-              .catch(() => {
+            void (async () => {
+              try {
+                await renew();
+              } catch {
                 if (rejectIfAborted(reject)) {
                   return;
                 }
@@ -875,9 +893,21 @@ export function post(
                 const error = new Error(errorMessage);
                 error.status = request.status;
                 error.response = { status: request.status, responseText: request.responseText };
-                notify.showError(errorMessage);
+                if (request.status !== 507) {
+                  notify.showError(errorMessage);
+                }
                 reject(error);
-              });
+                return;
+              }
+              if (rejectIfAborted(reject)) {
+                return;
+              }
+              try {
+                resolve(await startRequest(true));
+              } catch (err) {
+                reject(err);
+              }
+            })();
             return;
           }
           let errorMessage = "Upload failed";
@@ -890,7 +920,9 @@ export function post(
           const error = new Error(errorMessage);
           error.status = request.status;
           error.response = { status: request.status, responseText: request.responseText };
-          notify.showError(errorMessage);
+          if (request.status !== 507) {
+            notify.showError(errorMessage);
+          }
           reject(error);
         };
 
@@ -982,16 +1014,22 @@ export async function moveCopy(
 
     // 200 = all succeeded, 207 = partial success (some succeeded, some failed)
     if (response.status === 200 || response.status === 207) {
-      items.forEach((item) => {
+      for (const item of items) {
         invalidateDirMetadataCache({ source: item.fromSource, path: getParentDir(item.from) })
         invalidateDirMetadataCache({ source: item.toSource, path: getParentDir(item.to) })
-      })
+      }
       return data
     }
 
     // For other error status codes (like 500), preserve the response data
-    const error = new Error(data.message || response.statusText)
-    error.status = response.status
+    const failedMsg = Array.isArray(data.failed)
+      ? data.failed.map((item) => item?.message).find(Boolean)
+      : undefined;
+    const error = new Error(failedMsg || data.message || response.statusText || "Error moving/copying resources");
+    error.status = response.status;
+    if (data.code) {
+      error.code = data.code;
+    }
     // Attach the response data so the caller can access failed items
     if (data.failed) {
       error.failed = data.failed
@@ -1016,6 +1054,21 @@ export async function checksum(source, path, algo) {
     throw new Error('no source provided')
   }
   try {
+    if (getters.isShare()) {
+      if (!getters.isLoggedIn()) {
+        throw new Error('login required to generate checksums')
+      }
+      const hash = state.shareInfo?.hash
+      if (!hash) {
+        throw new Error('no share hash provided')
+      }
+      const params = { path, hash, checksum: algo }
+      const res = await fetchURL(getPublicApiPath('resources', params), {
+        headers: sharePublicAuthHeaders(hash),
+      })
+      const data = await res.json()
+      return getObjectProperty(data.checksums, algo)
+    }
     const params = {
       path: path,
       source: source,
@@ -1086,6 +1139,7 @@ export function getRawViewURLPublic(share, files, viewToken) {
 
 /**
  * URL for inline viewing. Routes audio/video to /media/stream and other files to /resources/view.
+ * @param {{ hash: string, path?: string | undefined } | null} [shareInfo] Share context for public routes; null/omitted for authenticated routes.
  */
 export function getViewURL(source, path, viewToken, shareInfo = null, allowDownloadFallback = false, mimeOrName = '') {
   const typeHint = mimeOrName || path
@@ -1184,32 +1238,8 @@ export async function createArchive(opts) {
   }
 }
 
-// POST /api/resources/unarchive - Extract an archive
-export async function unarchive(opts) {
-  const { fromSource, toSource, path, destination, deleteAfter } = opts;
-  if (!fromSource || !path || !destination) {
-    throw new Error("fromSource, path, and destination are required");
-  }
-  const body = {
-    fromSource,
-    ...(toSource && toSource !== fromSource && { toSource }),
-    path,
-    destination,
-    ...(deleteAfter && { deleteAfter: true }),
-  };
-  try {
-    const apiPath = getApiPath("resources/unarchive");
-    const response = await fetchURL(apiPath, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return response.json();
-  } catch (err) {
-    notify.showError(err.message || "Error extracting archive");
-    throw err;
-  }
-}
+// Shared extraction client, including ZIP filename previews.
+export { unarchive } from "./archive.js";
 
 // ============================================================================
 // PUBLIC API ENDPOINTS (hash-based authentication)
@@ -1337,7 +1367,8 @@ export function postPublic(
   overwrite = false,
   onupload,
   headers = {},
-  isDir = false
+  isDir = false,
+  onsent
 ) {
   if (!hash || hash === undefined || hash === null) {
     throw new Error('no hash provided')
@@ -1354,9 +1385,9 @@ export function postPublic(
     const request = new XMLHttpRequest();
     request.open("POST", chunkUploadApiPath(apiPath, headers), true);
 
-    Object.entries(headers).forEach(([header, value]) => {
+    for (const [header, value] of Object.entries(headers)) {
       request.setRequestHeader(header, value);
-    });
+    }
     if (headers["X-File-Chunk-Offset"] !== undefined) {
       request.setRequestHeader("Connection", "close");
     }
@@ -1370,6 +1401,10 @@ export function postPublic(
           onupload(percentComplete);
         }
       };
+    }
+    if (typeof onsent === "function") {
+      // The whole body has been sent; from here the server answers when it is done saving it.
+      request.upload.onload = () => onsent();
     }
 
     const promise = new Promise((resolve, reject) => {
@@ -1391,7 +1426,10 @@ export function postPublic(
 
           const error = new Error(errorMessage);
           error.status = request.status;
-          notify.showError(errorMessage);
+          error.response = { status: request.status, responseText: request.responseText };
+          if (request.status !== 507) {
+            notify.showError(errorMessage);
+          }
           reject(error);
         }
       };
@@ -1500,9 +1538,9 @@ export async function bulkDeletePublic(items) {
     const data = await response.json()
 
     if (response.status === 200 || response.status === 207) {
-      items.forEach((item) => {
+      for (const item of items) {
         invalidateDirMetadataCache({ isShare: true, hash, path: getParentDir(item.path) })
-      })
+      }
       return data
     }
 
@@ -1559,10 +1597,10 @@ export async function moveCopyPublic(
     const data = await response.json()
 
     if (response.status === 200 || response.status === 207) {
-      items.forEach((item) => {
+      for (const item of items) {
         invalidateDirMetadataCache({ isShare: true, hash, path: getParentDir(item.from) })
         invalidateDirMetadataCache({ isShare: true, hash, path: getParentDir(item.to) })
-      })
+      }
       return data
     }
 

@@ -8,7 +8,7 @@
         :is-thumbnail="true"
       />
     </div>
-    <img v-else-if="sourceInfo?.url" :src="sourceInfo.url" alt="Popup image" @load="onImageLoad" />
+    <img v-else-if="sourceInfo?.url" :src="sourceInfo.url" alt="Popup img" @load="onImageLoad" />
   </div>
 </template>
 
@@ -33,11 +33,10 @@ export default {
     };
   },
   watch: {
-    sourceInfo(newVal) {
+    async sourceInfo(newVal) {
       if (newVal) {
-        this.$nextTick(() => {
-          this.positionPopup();
-        });
+        await this.$nextTick();
+        this.positionPopup();
       }
     },
   },
@@ -56,12 +55,13 @@ export default {
     window.removeEventListener("mousemove", this.updateCursorPosition);
   },
   methods: {
-    onImageLoad() {
+    async onImageLoad() {
       if (!this.sourceInfo || this.sourceInfo.type === "3d") return;
       const { source, path, size, url, modified } = this.sourceInfo;
       setImageLoaded(source, path, size, modified, url);
       if (!getters.isMobile()) {
-        this.$nextTick(() => this.positionPopup());
+        await this.$nextTick();
+        this.positionPopup();
       }
     },
     updateCursorPosition(event) {
@@ -142,14 +142,16 @@ export default {
 .popup-preview {
   position: fixed;
   pointer-events: none;
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   border-style: solid;
   border-width: 0.2em;
   box-shadow: 0 0 0.5em black;
   border-color: var(--primaryColor);
   overflow: hidden;
   z-index: 1000;
-  transition: all 0.3s ease-in-out;
+  transition: top 0.3s ease-in-out, left 0.3s ease-in-out, right 0.3s ease-in-out,
+    margin 0.3s ease-in-out, max-width 0.3s ease-in-out, max-height 0.3s ease-in-out,
+    transform 0.3s ease-in-out;
   background: gray;
   display: flex;
   align-items: center;

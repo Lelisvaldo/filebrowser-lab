@@ -1,9 +1,6 @@
 http:
   port: 8080
   baseURL:  "/files/"
-frontend:
-  styling:
-    disableEventThemes: true
 auth:
   adminPassword: "playwright-password"
 
@@ -16,3 +13,10 @@ server:
       name: "playwright"
       config:
         defaultEnabled: true
+userDefaults:
+  listing:
+    viewMode: "normal"
+    # Size 4: switch-view "gallery" family resolves to icons (not gallery); list family → list.
+    gallerySize: 3
+  account:
+    showAdvancedProfile: true

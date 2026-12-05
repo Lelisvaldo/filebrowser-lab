@@ -2,7 +2,7 @@
   <div class="share-info">
     <div class="share-info__box">
       <div v-if="shareInfo.bannerUrl" class="banner">
-        <img :src="shareInfo.bannerUrl" />
+        <img :src="shareInfo.bannerUrl" aria-hidden="true" />
       </div>
       <div v-if="shareInfo.title" class="share-info__box__element">
         <h3>{{ shareInfo.title }}</h3>
@@ -124,7 +124,7 @@ export default {
   font-weight: bold;
   text-align: center;
   padding-bottom: 1em;
-  border-bottom: 1px solid #eee;
+  border-bottom: 1px solid var(--divider);
   margin-bottom: 1em;
 }
 
@@ -133,7 +133,7 @@ export default {
 }
 
 .share-info__box__element canvas {
-  border: var(--borderWidth) solid white;
+  border: var(--borderWidth) solid var(--divider);
 }
 
 .share-info__box__center {
@@ -142,7 +142,7 @@ export default {
 
 .share-info__box__icon {
   font-size: 4em;
-  color: #6c7b7f;
+  color: var(--textSecondary);
 }
 
 .share-info__box__icon i {

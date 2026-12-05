@@ -13,7 +13,7 @@
   </div>
 
   <div class="card-actions">
-    <button 
+    <button
       v-if="!succeeded && code !== ''"
       type="button"
       class="button button--flat button--blue"
@@ -35,6 +35,7 @@
 </template>
 
 <script>
+import { postLoginRedirectForServer, sanitizePostLoginRedirect } from "@/utils/safeRedirect.js";
 import { mutations } from "@/store";
 import { notify } from "@/notify";
 import { authApi } from "@/api";
@@ -62,7 +63,15 @@ export default {
     },
   },
   props: {
+    promptId: {
+      type: [String, Number],
+      default: null,
+    },
     redirect: {
+      type: String,
+      default: "",
+    },
+    recaptcha: {
       type: String,
       default: "",
     },
@@ -75,10 +84,6 @@ export default {
       default: "",
     },
     password: {
-      type: String,
-      default: "",
-    },
-    recaptcha: {
       type: String,
       default: "",
     },
@@ -128,34 +133,22 @@ export default {
       }
       this.verifyInFlight = true;
       try {
-        const isLoginFlow = this.redirect !== "";
-        if (isLoginFlow && !this.generate) {
-          await authApi.login(
-            this.username,
-            this.password,
-            this.recaptcha,
-            this.code,
-          );
-          await initAuth();
-          // Wait for navigation so Layout mounts and registers the toast callback before we toast
-          await this.$router.push(this.redirect);
-        } else {
+        if (this.generate || this.redirect === "") {
           await authApi.verifyOTP(this.username, this.password, this.code);
-          if (isLoginFlow) {
-            await authApi.login(
-              this.username,
-              this.password,
-              this.recaptcha,
-              this.code,
-            );
-            await initAuth();
-            await this.$router.push(this.redirect);
-          }
+        }
+        if (this.redirect !== "") {
+          await authApi.login(this.username, this.password, this.recaptcha, this.code);
+          await initAuth();
+          // The full page load drops the in-memory toast queue, so hand the toast to the next page
+          notify.queueToastForNextPage("success", this.$t("otp.verificationSucceed"));
+          window.location.replace(postLoginRedirectForServer(sanitizePostLoginRedirect(this.redirect), globalVars.baseURL));
         }
         void mutations.updateCurrentUser({ otpEnabled: true });
         this.succeeded = true;
         this.error = "";
-        notify.showSuccessToast(this.$t("otp.verificationSucceed"));
+        if (this.redirect === "") {
+          notify.showSuccessToast(this.$t("otp.verificationSucceed"));
+        }
         mutations.closeTopPrompt();
       } catch (error) {
         this.error = this.$t("otp.verificationFailed");
@@ -174,7 +167,7 @@ export default {
         await authApi.beginPasskeyLogin(this.username, this.password);
         if (this.redirect !== "") {
           await initAuth();
-          await this.$router.push(this.redirect);
+          window.location.replace(postLoginRedirectForServer(sanitizePostLoginRedirect(this.redirect), globalVars.baseURL));
         }
         this.succeeded = true;
         this.error = "";
@@ -192,9 +185,9 @@ export default {
 
 <style scoped>
 .box {
-  box-shadow: rgba(0, 0, 0, 0.06) 0px 1px 3px, rgba(0, 0, 0, 0.12) 0px 1px 2px;
+  box-shadow: rgb(0 0 0 / 6%) 0 1px 3px, rgb(0 0 0 / 12%) 0 1px 2px;
   background: #fff;
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   margin: 5px;
   overflow: hidden;
 }
@@ -219,7 +212,7 @@ export default {
 
 .box__element {
   padding: 1em;
-  border-top: 1px solid rgba(0, 0, 0, 0.1);
+  border-top: 1px solid rgb(0 0 0 / 10%);
   word-break: break-all;
 }
 

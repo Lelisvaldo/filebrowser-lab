@@ -1,15 +1,18 @@
 import type { Locator, Page } from "@playwright/test";
-import { expect, test } from "../test-setup";
+import { expect, test } from "../test-setup.ts";
 import {
     ACCESS_SOURCE_RULES_AFTER_DOCKER_SETUP,
     sortAccessRules,
     type AccessRuleExpectation,
-} from "./access-behavior-fixture";
+} from "./access-behavior-fixture.ts";
 import {
+    closeUserEditPreferences,
     expandUserEditSourceScope,
+    globalPermissionCheckbox,
     openUserEdit,
+    openUserEditPreferences,
     userEditScopeBlock,
-} from "./user-edit-helpers";
+} from "./user-edit-helpers.ts";
 
 /**
  * Snapshot of the settings Playwright docker fixture after BoltDB → SQLite migration.
@@ -38,15 +41,15 @@ const SOURCE_SIDEBAR_URLS: Record<(typeof ADMIN_SOURCE_SIDEBAR_LINKS)[number], R
     access: /\/files\/access\/?$/,
 };
 
-type SourceFilePerms = {
+interface SourceFilePerms {
     view: boolean;
     download: boolean;
     modify: boolean;
     create: boolean;
     delete: boolean;
-};
+}
 
-type UserExpectation = {
+interface UserExpectation {
     username: string;
     global: {
         administrator: boolean;
@@ -59,7 +62,7 @@ type UserExpectation = {
     sources: Record<string, SourceFilePerms>;
     scopePaths: Record<string, string>;
     absentSources?: string[];
-};
+}
 
 const ALL_SOURCES = ["playwright + files", "docker", "access"] as const;
 
@@ -182,11 +185,11 @@ const EXPECTED_USER_DETAILS: UserExpectation[] = [
     },
 ];
 
-type ApiTokenExpectation = {
+interface ApiTokenExpectation {
     name: string;
     minimal: boolean;
     permissions?: Partial<Record<string, boolean>>;
-};
+}
 
 /** Named API tokens from database.db.old (admin user). */
 const EXPECTED_API_TOKENS: ApiTokenExpectation[] = [
@@ -222,14 +225,14 @@ const EXPECTED_ACCESS_RULES: Array<[string, AccessRuleExpectation[]]> = [
     ["access", ACCESS_SOURCE_RULES_AFTER_DOCKER_SETUP],
 ];
 
-type ShareExpectation = {
+interface ShareExpectation {
     hash: string;
     path: string;
     username: string;
     allowModify: boolean;
     allowCreate: boolean;
     allowDelete: boolean;
-};
+}
 
 /** Shares migrated from database.db.old (admin user). */
 const EXPECTED_SHARES: ShareExpectation[] = [
@@ -289,10 +292,6 @@ function scopePathButton(modal: Locator, sourceName: string): Locator {
     return userEditScopeBlock(modal, sourceName).locator(".scope-path-display");
 }
 
-function globalPermissionCheckbox(modal: Locator, label: string): Locator {
-    return modal.locator(".toggle-container", { hasText: label }).locator('input[type="checkbox"]');
-}
-
 function sourcePermissionCheckbox(
     modal: Locator,
     sourceName: string,
@@ -310,7 +309,23 @@ function sharePermissionCheckbox(modal: Locator, ariaLabel: string): Locator {
 async function openSettingsSection(page: Page, sidebarId: string) {
     await page.goto("/settings");
     await expect(page).toHaveTitle("Graham's Filebrowser - Settings");
-    await page.locator(`#${sidebarId}`).click();
+
+    const usersCard = page
+        .locator(".settings-card-collapsible")
+        .filter({ hasText: "User management" });
+
+    if (sidebarId === "users-sidebar") {
+        await usersCard.locator(".settings-card-collapsible-header").click();
+        return;
+    }
+
+    if (sidebarId === "access-sidebar") {
+        await usersCard.locator(".settings-card-collapsible-chevron").click();
+        await usersCard
+            .locator(".settings-card-collapsible-sub-item")
+            .filter({ hasText: "Access" })
+            .click();
+    }
 }
 
 async function expectCheckboxState(checkbox: Locator, checked: boolean) {
@@ -318,11 +333,17 @@ async function expectCheckboxState(checkbox: Locator, checked: boolean) {
 }
 
 function accessRulesTable(page: Page) {
-    return page.getByRole("table", { name: "Access Management" });
+    return page.getByRole("table", { name: "Access", exact: true });
 }
 
 function sharesTable(page: Page) {
     return page.getByRole("table", { name: "Share management" });
+}
+
+/** Access table renders "-" for a zero count. */
+function parseRuleTotal(text: string): number {
+    const trimmed = text.trim();
+    return trimmed === "-" ? 0 : Number(trimmed);
 }
 
 async function readAccessRuleRows(page: Page): Promise<AccessRuleExpectation[]> {
@@ -335,8 +356,8 @@ async function readAccessRuleRows(page: Page): Promise<AccessRuleExpectation[]> 
         const row = rows.nth(i);
         result.push({
             path: (await row.locator("td").nth(0).innerText()).trim(),
-            denyTotal: Number((await row.locator("td").nth(1).innerText()).trim()),
-            allowTotal: Number((await row.locator("td").nth(2).innerText()).trim()),
+            denyTotal: parseRuleTotal(await row.locator("td").nth(1).innerText()),
+            allowTotal: parseRuleTotal(await row.locator("td").nth(2).innerText()),
         });
     }
     return result;
@@ -344,7 +365,7 @@ async function readAccessRuleRows(page: Page): Promise<AccessRuleExpectation[]> 
 
 async function selectAccessSource(page: Page, sourceName: string) {
     const accessCard = page.locator(".card-title").filter({
-        has: page.getByRole("heading", { name: "Access Management" }),
+        has: page.getByRole("heading", { name: "Access", exact: true }),
     });
     const sourceButton = accessCard.locator('button[aria-label="Source"]');
     const currentSource = (
@@ -449,39 +470,42 @@ test.describe("Migration fixture verification", () => {
                 userRowInSettingsUsersTable(page, expected.username),
                 { username: expected.username },
             );
+            const prefsModal = await openUserEditPreferences(page, modal);
 
             await expectCheckboxState(
-                globalPermissionCheckbox(modal, "Administrator"),
+                globalPermissionCheckbox(prefsModal, "Administrator"),
                 expected.global.administrator,
             );
             await expectCheckboxState(
-                globalPermissionCheckbox(modal, "Share files"),
+                globalPermissionCheckbox(prefsModal, "Share files"),
                 expected.global.shareFiles,
             );
             await expectCheckboxState(
-                globalPermissionCheckbox(modal, "Create and manage long-live API tokens"),
+                globalPermissionCheckbox(prefsModal, "Create and manage long-live API tokens"),
                 expected.global.apiTokens,
             );
             await expectCheckboxState(
-                globalPermissionCheckbox(modal, "Enable real-time connections and updates"),
+                globalPermissionCheckbox(prefsModal, "Enable real-time connections and updates"),
                 expected.global.realtime,
             );
             await expectCheckboxState(
-                globalPermissionCheckbox(modal, "Prevent the user from changing the password"),
+                globalPermissionCheckbox(prefsModal, "Prevent the user from changing the password"),
                 expected.global.lockPassword,
             );
+            await closeUserEditPreferences(page);
 
             await expect(modal.locator("#loginMethod .expand-dropdown-trigger-label")).toHaveText(
                 expected.loginMethod,
             );
 
-            for (const sourceName of Object.keys(expected.sources)) {
-                const sourcePerms = expected.sources[sourceName];
+            for (const [sourceName, sourcePerms] of Object.entries(expected.sources)) {
+                const scopePath = expected.scopePaths[sourceName];
+                if (scopePath === undefined) {
+                    throw new Error(`Missing expected scope path for source "${sourceName}"`);
+                }
                 await expandUserEditSourceScope(modal, sourceName);
 
-                await expect(scopePathButton(modal, sourceName)).toHaveText(
-                    expected.scopePaths[sourceName],
-                );
+                await expect(scopePathButton(modal, sourceName)).toHaveText(scopePath);
 
                 await expectCheckboxState(
                     sourcePermissionCheckbox(modal, sourceName, "View and list files"),
@@ -536,8 +560,8 @@ test.describe("Migration fixture verification", () => {
             minimal?: boolean;
             Permissions?: Record<string, boolean>;
         }>;
-        expect(apiTokens.map((token) => token.name).sort()).toEqual(
-            EXPECTED_API_TOKENS.map((token) => token.name).sort(),
+        expect(apiTokens.map((token) => token.name).sort((a, b) => a.localeCompare(b))).toEqual(
+            EXPECTED_API_TOKENS.map((token) => token.name).sort((a, b) => a.localeCompare(b)),
         );
 
         const tokenRows = page.locator("table.settings-table tbody tr").filter({
@@ -640,7 +664,7 @@ test.describe("Migration fixture verification", () => {
 
     test("access rules exist for each source", async ({ page, checkForErrors }) => {
         await openSettingsSection(page, "access-sidebar");
-        await expect(page.getByRole("heading", { name: "Access Management" })).toBeVisible();
+        await expect(page.getByRole("heading", { name: "Access", exact: true })).toBeVisible();
         await expect(accessRulesTable(page)).not.toHaveAttribute("aria-busy", "true");
 
         for (const [sourceName, rules] of EXPECTED_ACCESS_RULES) {

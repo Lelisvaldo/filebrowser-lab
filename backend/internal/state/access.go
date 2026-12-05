@@ -2,6 +2,7 @@ package state
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/access"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
@@ -16,6 +17,15 @@ func AccessPermitted(sourcePath string, indexPath utils.IndexPath, username stri
 		return true
 	}
 	return accessDb.Permitted(sourcePath, indexPath, username)
+}
+
+// AccessPermittedAtRealPath reports whether username may access realPath after symlink
+// resolution on the given index. When accessDb is not initialized, access is allowed.
+func AccessPermittedAtRealPath(idx *indexing.Index, username, realPath string, isDir bool) bool {
+	if accessDb == nil {
+		return true
+	}
+	return accessDb.PermittedAtRealPath(idx, username, realPath, isDir)
 }
 
 func AllowUser(sourcePath string, indexPath utils.IndexPath, username string) error {
@@ -102,6 +112,53 @@ func SyncUserGroups(username string, newGroups []string) error {
 	return accessDb.SyncUserGroups(username, newGroups)
 }
 
+// GroupExists reports whether a group name is already registered.
+func GroupExists(groupname string) bool {
+	if accessDb == nil {
+		return false
+	}
+	return slices.Contains(accessDb.GetAllGroups(), groupname)
+}
+
+// RemoveUserFromAllGroups removes a username from every group's member list.
+func RemoveUserFromAllGroups(username string) error {
+	if accessDb == nil {
+		return nil
+	}
+	return accessDb.RemoveUserFromAllGroups(username)
+}
+
+// RenameUserInGroups replaces one username with another in all group member lists.
+func RenameUserInGroups(oldName, newName string) error {
+	if accessDb == nil {
+		return nil
+	}
+	return accessDb.RenameUserInGroups(oldName, newName)
+}
+
+// RenameUserInRules replaces one username with another in all path access allow/deny lists.
+func RenameUserInRules(oldName, newName string) error {
+	if accessDb == nil {
+		return nil
+	}
+	return accessDb.RenameUserInRules(oldName, newName)
+}
+
+// RemoveAllRulesForUser removes a username from every path access allow and deny list.
+func RemoveAllRulesForUser(username string) error {
+	if accessDb == nil {
+		return nil
+	}
+	return accessDb.RemoveAllRulesForUser(username)
+}
+
+// SetAccessSQLStoreForTest replaces the SQL persister used by access control (tests only).
+func SetAccessSQLStoreForTest(store access.SQLPersister) {
+	if accessDb != nil {
+		accessDb.SetSQLStore(store)
+	}
+}
+
 func UpdateRulePath(sourcePath string, oldPath, newPath utils.IndexPath) error {
 	return accessDb.UpdateRulePath(sourcePath, oldPath, newPath)
 }
@@ -180,4 +237,19 @@ func UpdateAccessRulesOnMove(sourcePath string, oldPath, newPath utils.IndexPath
 		return 0, nil
 	}
 	return accessDb.UpdateRules(sourcePath, oldPath, newPath)
+}
+
+// GetGroupMembers returns every group with its sorted member usernames.
+func GetGroupMembers() map[string][]string {
+	return accessDb.GetGroupMembers()
+}
+
+// SetGroupMembers creates the group if needed and replaces its member list.
+func SetGroupMembers(group string, usernames []string) error {
+	return accessDb.SetGroupMembers(group, usernames)
+}
+
+// DeleteGroup removes a group and every access rule entry that references it.
+func DeleteGroup(group string) error {
+	return accessDb.DeleteGroup(group)
 }

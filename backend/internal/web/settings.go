@@ -2,17 +2,49 @@ package web
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"net/http"
-	"os"
 
+	"github.com/gtsteffaniak/filebrowser/backend/internal/quota"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/state"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/toolaccess"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/usersidebar"
 	"github.com/gtsteffaniak/filebrowser/backend/pkg/indexing"
 	"github.com/gtsteffaniak/filebrowser/backend/pkg/settings"
 	"github.com/gtsteffaniak/go-logger/logger"
 )
+
+const maxSettingsPatchBodySize = 1 << 20 // 1 MiB
+
+func readSettingsPatchBody(w http.ResponseWriter, r *http.Request) ([]byte, error) {
+	r.Body = http.MaxBytesReader(w, r.Body, maxSettingsPatchBodySize)
+	patchJSON, err := io.ReadAll(r.Body)
+	if err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			return nil, fmt.Errorf("request body too large")
+		}
+		return nil, err
+	}
+	defer r.Body.Close()
+	return patchJSON, nil
+}
+
+// initSettingsSecretMarkers points the settings package at the generated YAML shipped in the
+// running binary's asset filesystem, so it can discover the `secret:` comment markers that
+// decide which config fields are redacted. The Go sources are absent in a deployed binary, so
+// this is the marker source that matters in production.
+func initSettingsSecretMarkers() {
+	if settings.SecretHintYaml != "" {
+		return
+	}
+	if embedded, err := readEmbeddedConfigYaml(); err == nil {
+		settings.SecretHintYaml = embedded
+	}
+}
 
 // settingsGetHandler retrieves the current system settings.
 // @Summary Get system settings
@@ -25,6 +57,9 @@ import (
 // @Router /api/settings [get]
 func settingsGetHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
 	property := r.URL.Query().Get("property")
+	if property == "auth" {
+		return RenderJSON(w, r, settings.RedactAuthSecrets(settings.Config.Auth))
+	}
 	if property != "" {
 		// get property by name
 		switch property {
@@ -32,8 +67,6 @@ func settingsGetHandler(w http.ResponseWriter, r *http.Request, d *Context) (int
 			return RenderJSON(w, r, state.GetDefaultUserDefaults())
 		case "frontend":
 			return RenderJSON(w, r, settings.Config.Frontend)
-		case "auth":
-			return RenderJSON(w, r, settings.Config.Auth)
 		case "server":
 			return RenderJSON(w, r, settings.Config.Server)
 		case "sources":
@@ -42,7 +75,26 @@ func settingsGetHandler(w http.ResponseWriter, r *http.Request, d *Context) (int
 			return http.StatusNotFound, nil
 		}
 	}
-	return RenderJSON(w, r, &settings.Config)
+	// Redact secrets (auth.key, totpSecret, adminPassword, OIDC clientSecret, LDAP/recaptcha
+	// secrets, ...) so the admin response never echoes plaintext credentials (GHSA-892f-9h5p-mfc8).
+	// RedactedSettingsCopy returns a copy: the live config keeps the real secrets, so auth and
+	// the OIDC/LDAP/OnlyOffice integrations keep working after this request.
+	return RenderJSON(w, r, settings.RedactedSettingsCopy(&settings.Config))
+}
+
+// readEmbeddedConfigYaml returns the config.generated.yaml shipped in the binary's asset
+// filesystem. It is the comment/secret-marker source for both the YAML export and the settings
+// JSON redactor.
+func readEmbeddedConfigYaml() (string, error) {
+	path := "config.generated.yaml"
+	if settings.Env.EmbeddedFs {
+		path = "embed/config.generated.yaml"
+	}
+	content, err := fs.ReadFile(assetFs, path)
+	if err != nil {
+		return "", err
+	}
+	return string(content), nil
 }
 
 // settingsConfigHandler returns the current system settings as YAML.
@@ -66,22 +118,12 @@ func settingsConfigHandler(w http.ResponseWriter, r *http.Request, d *Context) (
 	var err error
 	var yamlConfig string
 
-	// Try to read the generated YAML file for comments (should always exist)
-	var embeddedYaml []byte
-	var readErr error
-
-	if settings.Env.EmbeddedFs {
-		embeddedYaml, readErr = fs.ReadFile(assetFs, "embed/config.generated.yaml")
-	} else {
-		embeddedYaml, readErr = os.ReadFile("internal/web/dist/config.generated.yaml")
-		if readErr != nil {
-			return http.StatusInternalServerError, fmt.Errorf("error reading generated YAML: %v", readErr)
-		}
-	}
+	// Comment/secret-marker source, shared with settingsGetHandler's redactor.
+	embeddedYaml, _ := readEmbeddedConfigYaml()
 
 	// If we successfully read the generated YAML, use it as the comment source
-	if readErr == nil && len(embeddedYaml) > 0 {
-		yamlConfig, err = settings.GenerateConfigYamlWithEmbedded(&settings.Config, showComments, showFull, false, string(embeddedYaml))
+	if embeddedYaml != "" {
+		yamlConfig, err = settings.GenerateConfigYamlWithEmbedded(&settings.Config, showComments, showFull, false, embeddedYaml)
 		if err != nil {
 			return http.StatusInternalServerError, fmt.Errorf("error generating YAML: %v", err)
 		}
@@ -104,7 +146,11 @@ func settingsConfigHandler(w http.ResponseWriter, r *http.Request, d *Context) (
 
 func getSourceInfoHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
 	sources := d.User.GetSourceNames()
-	reducedIndexes := map[string]indexing.ReducedIndex{}
+	type sourceInfoResponse struct {
+		indexing.ReducedIndex
+		ScopeQuota *scopeQuotaResponse `json:"scopeQuota,omitempty"`
+	}
+	reducedIndexes := map[string]sourceInfoResponse{}
 	for _, source := range sources {
 		reducedIndex, err := indexing.GetIndexInfo(source, false)
 		if err != nil {
@@ -115,7 +161,12 @@ func getSourceInfoHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 		if !showScannerInfo {
 			reducedIndex.Scanners = nil
 		}
-		reducedIndexes[source] = reducedIndex
+		entry := sourceInfoResponse{ReducedIndex: reducedIndex}
+		if snap, ok := quota.ScopeQuotaForSource(d.User, source); ok {
+			resp := scopeQuotaToResponse(snap)
+			entry.ScopeQuota = &resp
+		}
+		reducedIndexes[source] = entry
 	}
 	return RenderJSON(w, r, reducedIndexes)
 }
@@ -270,4 +321,137 @@ func settingsSourcePatchHandler(w http.ResponseWriter, r *http.Request, d *Conte
 		}
 	}
 	return RenderJSON(w, r, state.GetSourceSettings())
+}
+
+func settingsSidebarLinkDefaultsGetHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
+	return RenderJSON(w, r, state.GetSidebarLinkDefaultsForUser(d.User))
+}
+
+func settingsSidebarLinkDefaultsPatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return http.StatusBadRequest, fmt.Errorf("read sidebar link defaults patch: %w", err)
+	}
+	defer r.Body.Close()
+	if len(body) == 0 {
+		return http.StatusBadRequest, fmt.Errorf("empty sidebar link defaults patch body")
+	}
+	var doc usersidebar.SidebarLinkDefaultsDocument
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return http.StatusBadRequest, fmt.Errorf("invalid sidebar link defaults JSON: %w", err)
+	}
+	if err := state.PatchSidebarLinkDefaults(doc); err != nil {
+		logger.Errorf("failed to patch sidebar link defaults: %v", err)
+		return http.StatusInternalServerError, fmt.Errorf("failed to update sidebar link defaults")
+	}
+	return RenderJSON(w, r, state.GetSidebarLinkDefaults())
+}
+
+func settingsToolAccessDefaultsGetHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
+	return RenderJSON(w, r, state.GetToolAccessDefaultsForUser())
+}
+
+func settingsToolAccessDefaultsPatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
+	body, err := io.ReadAll(r.Body)
+	if err != nil {
+		return http.StatusBadRequest, fmt.Errorf("read tool access defaults patch: %w", err)
+	}
+	defer r.Body.Close()
+	if len(body) == 0 {
+		return http.StatusBadRequest, fmt.Errorf("empty tool access defaults patch body")
+	}
+	var doc toolaccess.ToolAccessDefaultsDocument
+	if err := json.Unmarshal(body, &doc); err != nil {
+		return http.StatusBadRequest, fmt.Errorf("invalid tool access defaults JSON: %w", err)
+	}
+	if err := state.PatchToolAccessDefaults(doc); err != nil {
+		logger.Errorf("failed to patch tool access defaults: %v", err)
+		return http.StatusInternalServerError, fmt.Errorf("failed to update tool access defaults")
+	}
+	return RenderJSON(w, r, state.GetToolAccessDefaults())
+}
+
+type shareDefaultsResponse struct {
+	Values   *settings.ShareDefaults            `json:"values,omitempty"`
+	Enforced settings.ShareDefaultsEnforcement `json:"enforced"`
+}
+
+func settingsShareDefaultsGetHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
+	enforced := state.GetEnforcedShareDefaults()
+	if !d.User.Permissions.Admin {
+		values := state.GetShareDefaults()
+		return RenderJSON(w, r, shareDefaultsResponse{
+			Values:   &values,
+			Enforced: enforced,
+		})
+	}
+	values := state.GetShareDefaults()
+	return RenderJSON(w, r, shareDefaultsResponse{
+		Values:   &values,
+		Enforced: enforced,
+	})
+}
+
+func settingsShareDefaultsPatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, error) {
+	patchJSON, err := readSettingsPatchBody(w, r)
+	if err != nil {
+		if err.Error() == "request body too large" {
+			return http.StatusRequestEntityTooLarge, err
+		}
+		return http.StatusBadRequest, fmt.Errorf("read share defaults patch: %w", err)
+	}
+	if len(patchJSON) == 0 {
+		return http.StatusBadRequest, fmt.Errorf("empty share defaults patch body")
+	}
+
+	var top map[string]json.RawMessage
+	if err = json.Unmarshal(patchJSON, &top); err != nil {
+		return http.StatusBadRequest, fmt.Errorf("invalid share defaults patch JSON: %w", err)
+	}
+	var enforcedPatch []byte
+	if raw, ok := top["enforced"]; ok {
+		enforcedPatch = raw
+		delete(top, "enforced")
+	}
+	valuesPatch, err := json.Marshal(top)
+	if err != nil {
+		return http.StatusBadRequest, fmt.Errorf("marshal share defaults values patch: %w", err)
+	}
+
+	hasValues := len(valuesPatch) > 2
+	hasEnforced := len(enforcedPatch) > 0
+	if !hasValues && !hasEnforced {
+		return http.StatusBadRequest, fmt.Errorf("empty share defaults patch body")
+	}
+
+	if hasValues && hasEnforced {
+		if err := state.PatchShareDefaultsCombined(valuesPatch, enforcedPatch); err != nil {
+			if state.IsShareDefaultsPersistenceError(err) {
+				logger.Errorf("failed to patch share defaults: %v", err)
+				return http.StatusInternalServerError, fmt.Errorf("failed to update share defaults")
+			}
+			return http.StatusBadRequest, err
+		}
+		return settingsShareDefaultsGetHandler(w, r, d)
+	}
+
+	if hasValues {
+		if err := state.PatchShareDefaults(valuesPatch); err != nil {
+			if state.IsShareDefaultsPersistenceError(err) {
+				logger.Errorf("failed to patch share defaults: %v", err)
+				return http.StatusInternalServerError, fmt.Errorf("failed to update share defaults")
+			}
+			return http.StatusBadRequest, err
+		}
+	}
+	if hasEnforced {
+		if err := state.PatchShareDefaultsEnforced(enforcedPatch); err != nil {
+			if state.IsShareDefaultsPersistenceError(err) {
+				logger.Errorf("failed to patch enforced share defaults: %v", err)
+				return http.StatusInternalServerError, fmt.Errorf("failed to update enforced share defaults")
+			}
+			return http.StatusBadRequest, err
+		}
+	}
+	return settingsShareDefaultsGetHandler(w, r, d)
 }

@@ -75,7 +75,12 @@ func AdminSourceFilePermissions() users.SourceFilePermissions {
 // BackendScopes. Existing scopes for configured sources are preserved (empty Scope is
 // filled from DefaultUserScope). Unknown paths not in Config.Server.Sources are kept
 // at the end. defaultEnabled: false sources are never auto-added.
-func MergeDefaultEnabledBackendScopes(existing []users.BackendScope) []users.BackendScope {
+// declined lists defaultEnabled source paths the user explicitly removed via scope edits.
+func MergeDefaultEnabledBackendScopes(existing []users.BackendScope, declined []string) []users.BackendScope {
+	declinedSet := make(map[string]struct{}, len(declined))
+	for _, path := range declined {
+		declinedSet[path] = struct{}{}
+	}
 	byPath := make(map[string]users.BackendScope, len(existing))
 	for _, s := range existing {
 		byPath[s.Path] = s
@@ -93,6 +98,9 @@ func MergeDefaultEnabledBackendScopes(existing []users.BackendScope) []users.Bac
 				existingScope.Scope = src.Config.DefaultUserScope
 			}
 		} else if src.Config.DefaultEnabled {
+			if _, omitted := declinedSet[src.Path]; omitted {
+				continue
+			}
 			existingScope = users.BackendScope{
 				Scope: src.Config.DefaultUserScope,
 			}
@@ -114,6 +122,25 @@ func MergeDefaultEnabledBackendScopes(existing []users.BackendScope) []users.Bac
 	return newScopes
 }
 
+// ComputeDeclinedDefaultSources records defaultEnabled sources intentionally omitted
+// from a user's persisted BackendScopes after an explicit scope edit.
+func ComputeDeclinedDefaultSources(scopes []users.BackendScope) []string {
+	present := make(map[string]struct{}, len(scopes))
+	for _, scope := range scopes {
+		present[scope.Path] = struct{}{}
+	}
+	var declined []string
+	for _, src := range Config.Server.Sources {
+		if src == nil || !src.Config.DefaultEnabled {
+			continue
+		}
+		if _, ok := present[src.Path]; !ok {
+			declined = append(declined, src.Path)
+		}
+	}
+	return declined
+}
+
 // ApplyUserDefaults applies Config.UserDefaults to a user (tests and legacy callers).
 func ApplyUserDefaults(u *users.User) {
 	ApplyUserDefaultsFrom(u, Config.UserDefaults)
@@ -123,21 +150,39 @@ func ApplyUserDefaults(u *users.User) {
 // Keep this in sync with [UserDefaults]: every user-facing field there should be copied
 // here (except DefaultScopes, which is wired through source config rather than this helper).
 func ApplyUserDefaultsFrom(u *users.User, d UserDefaults) {
+	applyUserDefaultsFrom(u, d, false)
+}
+
+// ApplyUserDefaultsFromKeepingAccountPermissions applies profile and scope defaults but
+// leaves u.Permissions unchanged so default-enabled scope permissions use the caller's
+// final admin flag (see CreateUser).
+func ApplyUserDefaultsFromKeepingAccountPermissions(u *users.User, d UserDefaults) {
+	applyUserDefaultsFrom(u, d, true)
+}
+
+func applyUserDefaultsFrom(u *users.User, d UserDefaults, keepAccountPermissions bool) {
+	savedPermissions := u.Permissions
 	ApplyFullProfileFromDefaults(u, d)
 
 	if u.Username == "anonymous" {
 		return
 	}
 
-	// Global permissions (admin, api, share, realtime)
-	u.Permissions.Api = d.Account.Permissions.Api
-	u.Permissions.Admin = d.Account.Permissions.Admin
-	u.Permissions.Share = d.Account.Permissions.Share
-	u.Permissions.Realtime = d.Account.Permissions.Realtime
+	// Global permissions (admin, api, share, realtime). Profile merge overwrites these;
+	// restore the caller's values when CreateUser already applied requested permissions
+	// so default-enabled scope permissions use the final admin flag.
+	if keepAccountPermissions {
+		u.Permissions = savedPermissions
+	} else {
+		u.Permissions.Api = d.Account.Permissions.Api
+		u.Permissions.Admin = d.Account.Permissions.Admin
+		u.Permissions.Share = d.Account.Permissions.Share
+		u.Permissions.Realtime = d.Account.Permissions.Realtime
+	}
 
 	sourceDefaults := DefaultSourceFilePermissions()
 
-	u.BackendScopes = MergeDefaultEnabledBackendScopes(u.BackendScopes)
+	u.BackendScopes = MergeDefaultEnabledBackendScopes(u.BackendScopes, nil)
 	if len(u.SidebarLinks) == 0 && len(u.BackendScopes) > 0 {
 		scope := u.BackendScopes[0]
 		u.SidebarLinks = append(u.SidebarLinks, users.SidebarLink{
@@ -163,8 +208,6 @@ func ApplyUserDefaultsFrom(u *users.User, d UserDefaults) {
 			u.BackendScopes[i].Permissions = u.BackendSourcePermissions[scope.Path]
 		}
 	}
-
-	ExpandBackendScopesForCreateUserDir(u)
 
 	if u.LoginMethod == "" && d.Account.LoginMethod != "" {
 		u.LoginMethod = users.LoginMethod(d.Account.LoginMethod)

@@ -21,6 +21,7 @@ import (
 	"github.com/gtsteffaniak/filebrowser/backend/internal/ffmpeg"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/version"
+	goffmpeg "github.com/gtsteffaniak/go-ffmpeg"
 	"github.com/gtsteffaniak/go-logger/logger"
 )
 
@@ -112,7 +113,22 @@ func warnHttpProxyConfig() {
 		return
 	}
 	if Config.Http.BaseURL != "/" && !Config.Http.TrustProxyHeaders {
-		logger.Warning(`http.baseURL is not "/" but http.trustProxyHeaders is false. Behind a reverse proxy on a subpath, set trustProxyHeaders: true so cookies, client IP, OIDC redirects, and URLs resolve correctly. See https://filebrowserquantum.com/en/docs/configuration/http/#trustproxyheaders`)
+		logger.Warning(`http.baseURL is not "/" but http.trustProxyHeaders is false. Behind a reverse proxy on a subpath, set trustProxyHeaders: true so cookies, OIDC redirects, and URLs resolve correctly, and list the proxy addresses in http.trustedProxies so the client IP resolves too. See https://filebrowserquantum.com/en/docs/configuration/http/#trustproxyheaders`)
+	}
+	if len(Config.Http.TrustedProxies) > 0 && !Config.Http.TrustProxyHeaders {
+		logger.Warning("http.trustedProxies is set but http.trustProxyHeaders is false; trusted proxy entries are ignored until trustProxyHeaders is enabled")
+	}
+	// Check the parsed list: blank entries are accepted by validation but yield no prefixes.
+	if Config.Http.TrustProxyHeaders && len(TrustedProxyPrefixes()) == 0 && Config.Http.Socket == "" {
+		logger.Warning("http.trustProxyHeaders is true but http.trustedProxies is empty; X-Forwarded-For and X-Real-IP are ignored, so client IPs (rate limits, activity logs) resolve to the proxy address. Add your reverse proxy addresses to http.trustedProxies.")
+	}
+	if Config.Http.TrustProxyHeaders && Config.Http.Socket != "" && !strings.HasPrefix(Config.Http.Socket, "@") &&
+		len(Config.Http.UnixSocketTrustedUIDs) == 0 && len(Config.Http.UnixSocketTrustedGIDs) == 0 {
+		if Config.Http.UnixSocketTrustAllLocalPeers {
+			logger.Warning("http.unixSocketTrustAllLocalPeers is true: any local process that can connect to the filesystem socket may present X-Forwarded-For and X-Real-IP. Prefer http.unixSocketTrustedUIDs and/or http.unixSocketTrustedGIDs so only peers with allowed Linux credentials can set forwarded headers.")
+		} else {
+			logger.Warning("http.trustProxyHeaders is true on a filesystem Unix socket, but http.unixSocketTrustedUIDs and http.unixSocketTrustedGIDs are empty; forwarded client headers from socket peers are ignored. List allowed peer UIDs and/or GIDs (Linux SO_PEERCRED), or set http.unixSocketTrustAllLocalPeers: true only if you accept legacy trust-all behavior.")
+		}
 	}
 	if !Env.IsDevMode {
 		if u := Config.Http.ExternalUrl; u != "" && strings.HasPrefix(strings.ToLower(u), "http://") {
@@ -172,18 +188,17 @@ func testCacheDirSpeed() {
 		logger.Fatalf("%s failed to create cache directory: %v\n%s", msgPrfx, err, failSuffix)
 	}
 
-	testFileName := filepath.Join(Config.Server.CacheDir, "speed_test.tmp")
+	file, err := os.CreateTemp(Config.Server.CacheDir, "speed_test_*.tmp")
+	if err != nil {
+		logger.Fatalf("%s failed to create test file: %v\n%s", msgPrfx, err, failSuffix)
+	}
+	testFileName := file.Name()
 
 	// Create test data (10MB of zeros)
 	testData := make([]byte, testFileSize)
 
 	// Test write performance
 	writeStart := time.Now()
-	file, err := os.Create(testFileName)
-	if err != nil {
-		logger.Fatalf("%s failed to create test file: %v\n%s", msgPrfx, err, failSuffix)
-	}
-
 	written, err := file.Write(testData)
 	if err != nil {
 		file.Close()
@@ -383,14 +398,18 @@ func isGoTest() bool {
 }
 
 func setupFFmpegIntegration() {
-	maxConcurrent := Config.Server.NumImageProcessors
-	if maxConcurrent < 1 {
-		maxConcurrent = 4
+	n := Config.Server.NumImageProcessors
+	if n < 1 {
+		n = 4
 	}
-	ffmpegConcurrency := (maxConcurrent + 1) / 2
+	maxDecode := (n + 1) / 2
 	err := ffmpeg.Initialize(context.Background(), ffmpeg.InitOptions{
-		FFmpegPath:           Config.Integrations.Media.FfmpegPath,
-		MaxConcurrent:        ffmpegConcurrency,
+		FFmpegPath: Config.Integrations.Media.FfmpegPath,
+		Concurrency: goffmpeg.Concurrency{
+			MaxProbe:  16,
+			MaxDecode: maxDecode,
+			MaxEncode: 2,
+		},
 		CacheDir:             Config.Server.CacheDir,
 		SkipHWTests:          !Config.Integrations.Media.HardwareAcceleration,
 		HardwareAcceleration: Config.Integrations.Media.HardwareAcceleration,
@@ -527,13 +546,19 @@ func setupUrls() {
 
 func setupAuth(generate bool) {
 	if generate {
-		Config.Auth.AdminPassword = "admin"
+		Config.Auth.Methods.PasswordAuth.AdminUsername = "admin"
+		Config.Auth.Methods.PasswordAuth.AdminPassword = "admin"
 	}
 	if Config.Auth.Methods.PasswordAuth.Enabled {
 		Config.Auth.AuthMethods = append(Config.Auth.AuthMethods, "password")
+		ValidateRecaptcha()
 	}
 	if Config.Auth.Methods.ProxyAuth.Enabled {
 		applyAuthCommonDefaults(&Config.Auth.Methods.ProxyAuth.AuthCommon)
+		err := ValidateProxyAuth()
+		if err != nil && !generate {
+			logger.Fatalf("Error validating proxy auth: %v", err)
+		}
 		Config.Auth.AuthMethods = append(Config.Auth.AuthMethods, "proxy")
 	}
 	if Config.Auth.Methods.NoAuth {
@@ -576,6 +601,7 @@ func setupAuth(generate bool) {
 	if len(Config.Auth.AuthMethods) == 0 {
 		Config.Auth.Methods.PasswordAuth.Enabled = true
 		Config.Auth.AuthMethods = append(Config.Auth.AuthMethods, "password")
+		ValidateRecaptcha()
 	}
 	Config.UserDefaults.Account.LoginMethod = Config.Auth.AuthMethods[0]
 
@@ -588,6 +614,10 @@ func setupLogging() {
 				Output: "stdout",
 			},
 		}
+	}
+	// Tests quiet the logger in testutil.Main; skip stacking handlers here.
+	if isGoTest() && os.Getenv("FILEBROWSER_TEST_LOG") == "" {
+		return
 	}
 	for i := range Config.Server.Logging {
 		cfg := &Config.Server.Logging[i]
@@ -678,9 +708,11 @@ func loadConfigWithDefaults(configFile string, generate bool) error {
 	}
 
 	// check if database is set in the config
-	val, ok := filteredConfig["server"].(map[string]interface{})["database"].(string)
-	if ok && val != "" {
-		return fmt.Errorf("old database path is set in the config, please migrate your database to SQLite")
+	if server, ok := filteredConfig["server"].(map[string]interface{}); ok {
+		val, ok := server["database"].(string)
+		if ok && val != "" {
+			return fmt.Errorf("old database path is set in the config, please migrate your database to SQLite")
+		}
 	}
 
 	// Marshal the filtered config back to YAML
@@ -695,6 +727,8 @@ func loadConfigWithDefaults(configFile string, generate bool) error {
 	if err != nil {
 		return fmt.Errorf("error unmarshaling YAML data: %v", err)
 	}
+
+	MigrateLegacyPasswordAdminFromAuth()
 
 	if err := applyLoadedUserDefaultsFromConfig(generate); err != nil {
 		return err
@@ -796,7 +830,7 @@ func loadEnvConfig() {
 	adminPassword, ok := os.LookupEnv("FILEBROWSER_ADMIN_PASSWORD")
 	if ok {
 		logger.Info("Using admin password from FILEBROWSER_ADMIN_PASSWORD environment variable")
-		Config.Auth.AdminPassword = adminPassword
+		Config.Auth.Methods.PasswordAuth.AdminPassword = adminPassword
 	}
 	officeSecret, ok := os.LookupEnv("FILEBROWSER_ONLYOFFICE_SECRET")
 	if ok {
@@ -859,6 +893,7 @@ func SetDefaults(generate bool) Settings {
 			BaseURL: "",
 		},
 		Server: Server{
+			SearchResultsLimit: 1000,
 			MinSearchLength:    defaultMinSearchLength,
 			NumImageProcessors: 4,
 			DatabaseV2: Database{
@@ -867,6 +902,10 @@ func SetDefaults(generate bool) Settings {
 					RetentionDays:        30,
 					FlushIntervalSeconds: 10,
 					MaxBufferSize:        10000,
+				},
+				Quotas: QuotasConfig{
+					FlushIntervalSeconds: 10,
+					FlushMaxBuffers:      500,
 				},
 			},
 			SourceMap:        map[string]*Source{},
@@ -886,7 +925,6 @@ func SetDefaults(generate bool) Settings {
 			},
 		},
 		Auth: Auth{
-			AdminUsername:        "admin",
 			TokenExpirationHours: 2,
 			Methods: LoginMethods{
 				PasswordAuth: PasswordAuthConfig{
@@ -912,6 +950,7 @@ func SetDefaults(generate bool) Settings {
 			},
 			Listing: UserDefaultsListing{
 				DeleteWithoutConfirming: false,
+				PromptRightCloseButton:  false,
 				DateFormat:              false,
 				ShowHidden:              false,
 				QuickDownload:           false,
@@ -919,9 +958,12 @@ func SetDefaults(generate bool) Settings {
 				SingleClick:             false,
 				HideFileExt:             "",
 				ShowCopyPath:            false,
+				ShowTypeColumn:          false,
+				ShowCreationDateColumn:  false,
 				DeleteAfterArchive:      true,
 				ViewMode:                "normal",
 				GallerySize:             3,
+				NewFileTemplate:         []string{""},
 			},
 			Preview: UserDefaultsPreview{
 				Image:              boolPtr(true),
@@ -936,7 +978,6 @@ func SetDefaults(generate bool) Settings {
 				Models:             boolPtr(true),
 			},
 			FileViewer: UserDefaultsFileViewer{
-				EditorQuickSave:         false,
 				AutoplayMedia:           boolPtr(true),
 				DisableViewingExt:       "",
 				DisableOnlyOfficeExt:    ".md .txt .pdf .html .xml",
@@ -953,9 +994,10 @@ func SetDefaults(generate bool) Settings {
 				Locale:      "en",
 			},
 			FileLoading: users.FileLoading{
-				MaxConcurrent:     10,
-				UploadChunkSize:   10, // 10MB
-				DownloadChunkSize: 0,  // 0MB, default to no chunking
+				MaxConcurrent:             10,
+				UploadChunkSize:           10, // 10MB
+				DownloadChunkSize:         0,  // 0MB, default to no chunking
+				UploadStallTimeoutSeconds: 10, // pause an upload after 10 seconds without progress
 			},
 			Account: UserDefaultsAccount{
 				Permissions: UserDefaultsAccountPermissions{
@@ -969,6 +1011,7 @@ func SetDefaults(generate bool) Settings {
 				DisableSettings:            false,
 				LoginMethod:                "",
 				DisableUpdateNotifications: false,
+				ShowAdvancedProfile:        false,
 			},
 		},
 	}

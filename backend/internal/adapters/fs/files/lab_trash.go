@@ -161,6 +161,29 @@ func TrashList(root, source string) []TrashItem {
 	return out
 }
 
+// labDentroDaFonte confere que a parte já existente de dir, com os atalhos resolvidos, continua dentro da fonte.
+func labDentroDaFonte(root, dir string) error {
+	realRoot, err := filepath.EvalSymlinks(root)
+	if err != nil {
+		return err
+	}
+	p := dir
+	for {
+		if _, err := os.Lstat(p); err == nil || p == filepath.Dir(p) {
+			break
+		}
+		p = filepath.Dir(p)
+	}
+	real, err := filepath.EvalSymlinks(p)
+	if err != nil {
+		return fmt.Errorf("não dá para restaurar: a pasta de origem passa por um atalho quebrado")
+	}
+	if r, err := filepath.Rel(realRoot, real); err != nil || r == ".." || strings.HasPrefix(r, ".."+string(filepath.Separator)) {
+		return fmt.Errorf("não dá para restaurar: a pasta de origem agora aponta para fora da fonte")
+	}
+	return nil
+}
+
 // TrashRestore devolve o item ao lugar de origem (com " (1)" se já houver algo lá) e devolve o caminho final dentro da fonte
 func TrashRestore(root, source, id string) (string, error) {
 	it, err := labTrashLoad(root, source, id)
@@ -173,6 +196,9 @@ func TrashRestore(root, source, id string) (string, error) {
 	}
 	rel := "/" + strings.Trim(it.Path, "/")
 	target := filepath.Join(root, filepath.FromSlash(rel))
+	if err := labDentroDaFonte(root, filepath.Dir(target)); err != nil {
+		return "", err
+	}
 	if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
 		return "", err
 	}

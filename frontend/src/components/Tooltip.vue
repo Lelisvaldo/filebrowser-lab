@@ -4,7 +4,6 @@
     v-show="tooltip.show"
     class="floating-tooltip floating-window"
     :class="{
-      'dark-mode': isDarkMode,
       'pointer-enabled': tooltip.pointerEvents,
       'floating-tooltip--component': hasComponent,
     }"
@@ -15,7 +14,7 @@
       :is="tooltip.component"
       v-bind="tooltip.componentProps || {}"
     />
-    <div v-else class="tooltip-text">{{ tooltip.content }}</div>
+    <div v-else>{{ tooltip.content }}</div>
   </div>
 </template>
 
@@ -23,7 +22,7 @@
 import { computed, nextTick, ref, watch } from "vue";
 import type { CSSProperties } from "vue";
 import { useRoute } from "vue-router";
-import { getters, state } from "@/store";
+import { state } from "@/store";
 import { hideInteractiveTooltip } from "@/utils/tooltipHelp.js";
 
 const margin = 15;
@@ -34,7 +33,6 @@ const route = useRoute();
 
 const tooltip = computed(() => state.tooltip);
 const hasComponent = computed(() => Boolean(tooltip.value.component));
-const isDarkMode = computed(() => getters.isDarkMode());
 
 const tooltipStyle = computed(() => {
   const style: CSSProperties = {

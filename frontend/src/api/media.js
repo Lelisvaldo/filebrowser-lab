@@ -1,7 +1,7 @@
-import { notify } from "@/notify";
-import { state } from "@/store";
+import { notify } from "@/notify/index.ts";
+import { state } from "@/store/index.ts";
 import { getApiPath, getPublicApiPath } from "@/utils/url.js";
-import { adjustedData, fetchURL } from "./utils";
+import { adjustedData, fetchURL } from "./utils.ts";
 import { getCachedDirMetadata, setCachedDirMetadata } from "@/utils/metadataCache.js";
 
 // GET /api/media/subtitles or /public/api/media/subtitles
@@ -48,7 +48,7 @@ export async function getLyrics(source, path) {
     });
     const res = await fetchURL(apiPath);
     const data = await res.json();
-    return data.lyrics || [];
+    return { lyrics: data.lyrics || "", format: data.format || "" };
 }
 
 // GET /public/api/media/lyrics
@@ -71,7 +71,7 @@ export async function getLyricsPublic(path, hash, password = "") {
         throw error;
     }
     const data = await response.json();
-    return data.lyrics || [];
+    return { lyrics: data.lyrics || "", format: data.format || "" };
 }
 
 // GET /api/media/metadata — directory or file with metadata; optional albumArt for embedded cover extraction.

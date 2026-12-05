@@ -1,6 +1,6 @@
-import { notify } from "@/notify";
+import { notify } from "@/notify/index.ts";
 import { getApiPath, getPublicApiPath } from "@/utils/url.js";
-import { fetchJSON, fetchURL, requestTimeoutSignal } from "./utils";
+import { fetchJSON, fetchURL, requestTimeoutSignal } from "./utils.ts";
 
 const analyticsRequestTimeoutMs = 5000;
 
@@ -62,15 +62,58 @@ export function getUserDefaults() {
   return fetchJSON(getApiPath("settings/user-defaults"));
 }
 
-/** Enforcement flags for profile UI (works on public routes behind proxy basic auth). */
+/**
+ * Enforcement flags for profile UI (works on public routes behind proxy basic auth).
+ * @returns {Promise<{ enforced?: import('@/store/types').StoreState['enforcedUserDefaults'] }>}
+ */
 export function getEnforcedUserDefaults() {
   return fetchJSON(getPublicApiPath("settings/user-defaults"));
+}
+
+/**
+ * Sidebar link defaults policy for the current user (enforcement UI).
+ * @returns {Promise<import('@/store/types').StoreState['sidebarLinkDefaultsPolicy']>}
+ */
+export function getSidebarLinkDefaultsPolicy() {
+  return fetchJSON(getPublicApiPath("settings/sidebar-link-defaults"));
 }
 
 export async function patchUserDefaults(partial) {
   await fetchURL(getApiPath("settings/user-defaults"), {
     method: "PATCH",
     body: JSON.stringify(partial),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+export function getSidebarLinkDefaults() {
+  return fetchJSON(getApiPath("settings/sidebar-link-defaults"));
+}
+
+export async function patchSidebarLinkDefaults(doc) {
+  return fetchJSON(getApiPath("settings/sidebar-link-defaults"), {
+    method: "PATCH",
+    body: JSON.stringify(doc),
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
+/**
+ * Tool access defaults policy for the current user (enforcement UI).
+ * @returns {Promise<import('@/store/types').StoreState['toolAccessDefaultsPolicy']>}
+ */
+export function getToolAccessDefaultsPolicy() {
+  return fetchJSON(getPublicApiPath("settings/tool-access-defaults"));
+}
+
+export function getToolAccessDefaults() {
+  return fetchJSON(getApiPath("settings/tool-access-defaults"));
+}
+
+export async function patchToolAccessDefaults(doc) {
+  return fetchJSON(getApiPath("settings/tool-access-defaults"), {
+    method: "PATCH",
+    body: JSON.stringify(doc),
     headers: { "Content-Type": "application/json" },
   });
 }
@@ -83,5 +126,25 @@ export async function patchSourceSettings(partial) {
   return fetchJSON(getApiPath("settings/source"), {
     method: "PATCH",
     body: JSON.stringify(partial),
+  });
+}
+
+export function getShareDefaults() {
+  return fetchJSON(getApiPath("settings/share-defaults"));
+}
+
+/**
+ * Share defaults and enforcement policy (works on public routes behind proxy basic auth).
+ * @returns {Promise<import('@/store/types').StoreState['shareDefaultsPolicy']>}
+ */
+export function getShareDefaultsPolicy() {
+  return fetchJSON(getPublicApiPath("settings/share-defaults"));
+}
+
+export async function patchShareDefaults(partial) {
+  await fetchURL(getApiPath("settings/share-defaults"), {
+    method: "PATCH",
+    body: JSON.stringify(partial),
+    headers: { "Content-Type": "application/json" },
   });
 }

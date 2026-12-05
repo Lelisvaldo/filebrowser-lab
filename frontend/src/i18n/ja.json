@@ -43,11 +43,15 @@
     "requestTimedOut": "リクエストがタイムアウトしました。ネットワークまたはリバースプロキシの設定を確認してください。"
   },
   "files": {
+    "sortByCreationTime": "作成日時で並べ替え",
+    "creationTime": "作成日時",
+    "emptyFile": "空のファイル",
     "lastModified": "最終変更",
     "multipleSelectionEnabled": "複数選択有効",
     "sortByLastModified": "最終変更日付によるソート",
     "sortByName": "名前によるソート",
     "sortBySize": "サイズによるソート",
+    "sortByType": "種類で並べ替え",
     "noPreview": "このファイルではプレビューは利用できません。",
     "noDownloadAccess": "ダウンロードはできません。",
     "newFile": "新規ファイル{suffix}",
@@ -115,10 +119,10 @@
     "el": "Ελληνικά",
     "en": "English",
     "es": "Español",
+    "eu": "Euskara",
     "fr": "Français",
     "he": "עברית",
     "hu": "Magyar",
-    "is": "Icelandic",
     "it": "Italiano",
     "ja": "日本語",
     "ko": "한국어",
@@ -146,12 +150,17 @@
     "failedLogin": "ログインに失敗しました",
     "invalidCredentials": "無効な認証情報が提供された",
     "passkeyLogin": "パスキーを使用",
+    "recaptchaRequired": "Recaptcha認証が必要です",
     "requirePasswordChangeTitle": "パスワードを変更する",
     "requirePasswordChangeInstructions": "続行するには、新しいパスワードを設定する必要があります。",
     "requirePasswordChangeSuccess": "パスワードが更新されました。これでログインが完了しました。",
     "requirePasswordChangeMustDiffer": "新しいパスワードは、現在のパスワードとは異なるものにしてください"
   },
   "prompts": {
+    "noTemplate": "テンプレートが空です！",
+    "newFileTemplate": "新規ファイルテンプレート",
+    "newFileTemplateMessage": "新しいファイル名をここに追加すると、コンテキストメニューでの新規ファイル作成のテンプレートとして使用されます！",
+    "newFileTemplatePlaceholder": "拡張子付きのファイル名を入力",
     "deleteMessageSingle": "このファイル/フォルダを本当に削除してよろしいですか。",
     "deleteTitle": "ファイルを削除",
     "displayName": "名前：",
@@ -221,7 +230,6 @@
     "selectPath": "パスを選択",
     "renameSuccess": "アイテム名の変更に成功しました！",
     "newFileSuccess": "ファイルは正常に作成されました！",
-    "moveFailed": "移動に失敗しました",
     "operationFailed": "操作失敗",
     "partialSuccess": "{succeeded} は成功、{failed} は失敗。",
     "renameFailed": "アイテム名の変更に失敗しました",
@@ -235,6 +243,15 @@
     "unarchiveMessage": "アーカイブを展開する場所を選択します。",
     "unarchiveDestination": "に抜粋する：",
     "unarchiveSuccess": "アーカイブは正常に抽出されました！",
+    "zipFilenameEncoding": "ファイル名の文字コード",
+    "zipEncodingLoading": "ZIP内のファイル名を確認しています…",
+    "zipEncodingError": "ZIPのファイル名プレビューを読み込めませんでした。",
+    "zipEncodingRetry": "プレビューを再取得",
+    "zipEncodingChoose": "文字コードを選択してください",
+    "zipEncodingSuggested": "推定",
+    "zipEncodingHint": "展開前に以下のファイル名を確認してください。推定は正確でない場合があります。ZIP内のUnicode情報が優先されます。",
+    "zipFilenamePreview": "ファイル名のプレビュー",
+    "zipEncodingUnavailable": "このZIPのすべてのファイル名を変換できる文字コードがありません。",
     "downloadFailed": "チャンクダウンロードに失敗しました - これが繰り返される場合は、チャンクサイズを小さくしてみてください：{message}",
     "confirmPasswordToSaveUser": "現在のパスワードを入力して、ユーザーの変更を保存します。"
   },
@@ -309,6 +326,11 @@
     "disableUserSettings": "ユーザー設定ページを無効にする",
     "userDefaultFieldLockedFromConfig": "このデフォルト設定は設定ファイルで指定されており、ここでは変更できません。",
     "sourceAccessDefaultsHelp": "ソースおよび新規ユーザーにデフォルトのファイル権限が適用されます。「強制」を選択すると、管理者以外のすべてのユーザーに対して値が固定されます。",
+    "editAsYaml": "YAMLとして編集",
+    "userEditPreferences": "ユーザー設定",
+    "userEditTools": "ツールへのアクセス",
+    "userEditToolsDescription": "このユーザーがアクセスできるツールを設定する",
+    "userEditSidebarLinks": "サイドバーのリンク",
     "passwordRequirementsMatch": "パスワードが一致しています",
     "passwordRequirementsMinLength": "{min} 文字以上",
     "requirePasswordChange": "次回のログイン時にパスワードの変更を必須にする"
@@ -332,10 +354,7 @@
     "linkUrl": "リンクURL",
     "linkUrlPlaceholder": "URLまたはパスを入力してください（例：/files/pathまたはhttps://example.com）。",
     "linkIcon": "リンクアイコン",
-    "linksUpdatedSuccess": "サイドバーのリンクが正常に更新されました！",
-    "linksUpdateFailed": "サイドバーリンクの更新に失敗しました",
     "sourceNotAccessible": "このソースにはもうアクセスできません",
-    "noLinksYet": "まだリンクは設定されていません。以下に最初のリンクを追加してください。",
     "customizeShareLinksDescription": "この共有のサイドバーに表示されるリンクをカスタマイズします。ドラッグ＆ドロップで並び替えができます。",
     "editLink": "リンクの編集",
     "selectShare": "シェアを選択",
@@ -344,7 +363,6 @@
     "pickIcon": "アイコンを選ぶ",
     "pickIconDescription": "マテリアル・アイコン・ライブラリからアイコンを検索して選択します。",
     "linkIconPlaceholder": "オプションで素材アイコン名を指定",
-    "switchMode": "サイドバーモードの切り替え",
     "showIndexedUsageDescription": "ソース内のインデックス化されたファイルから計算された使用量バーを表示します。",
     "showDiskUsageDescription": "OSが報告したディスク/パーティションサイズから使用量バーを表示します。このサイズは、インデックス化されていないファイルを含むため、より大きくなる可能性があります。",
     "usageTextDisplay": "どのテキストを表示するべきか？",
@@ -353,6 +371,12 @@
     "dividerNamePlaceholder": "分割テキスト（行を表示するには空白にする）",
     "showIndexedUsage": "インデックスに登録された使用例を表示する",
     "showDiskUsage": "ディスク／パーティションごとの使用状況を表示する",
+    "sidebarLinkDefaults": "サイドバーのリンクのデフォルト設定",
+    "sidebarLinkDefaultsDescription": "すべてのユーザーに対して、デフォルトおよび必須のサイドバーリンクを設定します。",
+    "sidebarLinkDefaultsHelp": "これらは、すべての新規ユーザーに対して追加されるデフォルトのリンクです。リンクを必須設定にすると、すべてのユーザーに追加され、管理者以外のユーザーは削除できなくなります。",
+    "sidebarLinkDefaultSourceHelp": "ユーザーがこの情報源にアクセスできる場合にのみ適用されます。",
+    "sidebarLinkDefaultsYamlInvalid": "YAMLが不正です。形式を確認して、もう一度試してください。",
+    "switchMode": "リンクとナビゲーションツリーを切り替える",
     "rootFilesystemOnly": "ディスク使用量をソースファイルシステムに制限する",
     "rootFilesystemOnlyDescription": "有効にすると、ソースパスを含むファイルシステムのみが報告されます。無効（デフォルト）の場合は、ディスクの合計容量にソースパスの下にマウントされたファイルシステムも含まれ、ZFSデータセットなどの共有プールは1回のみカウントされます。"
   },
@@ -424,7 +448,9 @@
     "selectBannerImage": "バナー画像を選択",
     "selectFaviconImage": "ファビコン画像を選択",
     "deleteFailed": "共有の削除に失敗しました",
-    "readOnlySourceNotice": "このソースは読み取り専用です。アップロード共有およびファイルを変更するパーミッションは無効です。"
+    "readOnlySourceNotice": "このソースは読み取り専用です。アップロード共有およびファイルを変更するパーミッションは無効です。",
+    "shareDefaults": "デフォルト設定を共有する",
+    "shareDefaultsDescription": "新しい共有に対するデフォルトの共有オプションを設定し、管理者以外のユーザーに対してポリシーを適用します。"
   },
   "api": {
     "createdAt": "で作成された：",
@@ -477,6 +503,8 @@
     "passwordRequiredForGeneration": "認証コードを生成するにはパスワードが必要です。"
   },
   "general": {
+    "import": "インポート",
+    "export": "エクスポート",
     "name": "名前",
     "path": "パス",
     "user": "ユーザー",
@@ -528,6 +556,8 @@
     "verify": "ベリファイ{suffix}",
     "close": "閉じる{suffix}",
     "copy": "コピー{suffix}",
+    "paste": "貼り付け",
+    "cut": "切り取り",
     "create": "作成{suffix}",
     "delete": "削除{suffix}",
     "download": "ダウンロード{suffix}",
@@ -629,26 +659,52 @@
     "viewFiles": "ファイルの表示と一覧表示",
     "source": "{prefix}出典{suffix}",
     "sources": "{prefix}出典{suffix}",
-    "enforce": "適用する{suffix}"
+    "enforce": "適用する{suffix}",
+    "limit": "上限{suffix}",
+    "remove": "削除{suffix}",
+    "saved": "保存済み{suffix}",
+    "removed": "削除済み{suffix}",
+    "back": "戻る{suffix}"
   },
   "access": {
+    "access": "アクセス",
     "rules": "アクセスルール",
     "deny": "拒否",
     "allow": "許可",
     "allowDeny": "許可/拒否",
     "userGroup": "ユーザー/グループ",
-    "enterName": "ユーザー名またはグループ名を入力してください",
-    "deleted": "アクセスルールが削除されました！",
-    "added": "アクセスルールが追加されました！",
     "accessManagement": "アクセス管理",
     "totalDenied": "拒否済み",
     "totalAllowed": "許可済み",
     "all": "すべて拒否",
     "defaultBehaviorDescription": "これは、特定のアクセスルールが存在しないパスにユーザーがアクセスしようとした時の動作を示しています。「許可」はユーザーがデフォルトでアクセスできることを意味し、「拒否」は明示的に許可されない限り、ユーザーがデフォルトでブロックされることを意味します。",
     "defaultBehavior": "デフォルト動作{suffix}",
-    "deletedCascade": "パスとすべてのサブパスからアクセスルールが削除されました！",
     "cascadeDelete": "再帰的削除",
-    "cascadeDeleteDescription": "有効な場合、アクセスルールを削除すると、すべてのサブディレクトリからも削除される。これにより、ディレクトリツリー全体からユーザーまたはグループを 完全に削除することができる。"
+    "cascadeDeleteDescription": "有効な場合、アクセスルールを削除すると、すべてのサブディレクトリからも削除される。これにより、ディレクトリツリー全体からユーザーまたはグループを 完全に削除することができる。",
+    "hasRules": "アクセスルールが設定されました",
+    "manageDescription": "この経路に関するオープンアクセスに関する規則。",
+    "groups": "グループ",
+    "newGroup": "新規グループ",
+    "editGroup": "グループを編集",
+    "groupName": "グループ名",
+    "userGroups": "グループ",
+    "groupMembers": "メンバー",
+    "deleteGroupConfirm": "グループ「{name}」を削除しますか?すべてのアクセスルールからも削除されます。",
+    "groupsOidcNote": "OIDCで同期されたグループのメンバーは、該当ユーザーがログインするたびにIDプロバイダーから再設定されます。",
+    "userGroupsDescription": "このユーザーが所属しているグループ",
+    "membersCount": "メンバー：{count}",
+    "userGroupsCount": "グループ：{count}",
+    "groupNameRequired": "グループ名の入力が必須です。",
+    "groupNameTooShort": "Group name must be at least {min} characters.",
+    "groupNameTooLong": "グループ名は、{max} 文字以内である必要があります。",
+    "groupNameInvalid": "グループ名には制御文字を含めてはなりません。",
+    "groupExists": "この名前のグループはすでに存在します。",
+    "selectEntities": "選択",
+    "selectUser": "ユーザーを選択してください",
+    "selectUsers": "ユーザーを選択",
+    "selectGroup": "グループを選択してください",
+    "selectGroups": "グループを選択",
+    "refineSearch": "「{count} 」の検索結果のうち、最初のものを表示しています。さらに多くの結果を表示するには、検索条件を絞り込んでください。"
   },
   "fileLoading": {
     "title": "アップロードとダウンロード",
@@ -660,7 +716,9 @@
     "uploadChunkSizeMbHelp": "通常5～50MBですが、不安定な接続や制限のある接続の場合は小さい方が良いでしょう。0に設定するとアップロードチャンキングが無効になります。",
     "uploadSettings": "設定のアップロード",
     "downloadChunkSizeMb": "ダウンロードチャンクサイズ（MB",
-    "downloadChunkSizeMbHelp": "チャンクダウンロードのチャンクサイズ。このサイズより大きいファイルは、タイムアウトの問題（例えば、Cloudflare 524エラー）を防ぐために、チャンクでダウンロードされます。0に設定すると、チャンクダウンロードが無効になります。"
+    "downloadChunkSizeMbHelp": "チャンクダウンロードのチャンクサイズ。このサイズより大きいファイルは、タイムアウトの問題（例えば、Cloudflare 524エラー）を防ぐために、チャンクでダウンロードされます。0に設定すると、チャンクダウンロードが無効になります。",
+    "uploadStallTimeoutSeconds": "アップロード停止タイムアウト（秒）",
+    "uploadStallTimeoutSecondsHelp": "進捗がないままアップロードが一時停止されるまでの秒数です。低速または不安定な接続や、低速なディスクからファイルを読み込む場合は大きくしてください。1未満の値を指定すると、デフォルトの10秒が使用されます。"
   },
   "colors": {
     "red": "赤",
@@ -671,6 +729,12 @@
     "orange": "オレンジ"
   },
   "profileSettings": {
+    "showTypeColumn": "種類列を表示",
+    "showTypeColumnDescription": "メイン一覧のリスト表示とコンパクト表示で種類列を表示します。",
+    "showCreationDateColumn": "作成日列を表示",
+    "showCreationDateColumnDescription": "メイン一覧のリスト表示とコンパクト表示で作成日列を表示します。",
+    "promptRightCloseButton": "プロンプトの閉じるボタンを右側に表示",
+    "promptRightCloseButtonDescription": "プロンプトの閉じるボタンを左側ではなく右側に表示",
     "hideFileExt": "特定のファイルを非表示にする（拡張子で）",
     "hideFileExtDescription": "スペース区切りのファイル拡張子リスト。このフィールドに入力された拡張子は、すべてのUI（リストやファイルツリーなどの視覚的な部分）から非表示になります — ただし、アクセスは可能です。",
     "preferEditorForMarkdown": "Markdownファイルではエディタを優先する",
@@ -686,7 +750,6 @@
     "showQuickDownloadDescription": "各ファイルアイテムにクイックアクセス用のダウンロードアイコンを表示し、クリックすると即座にダウンロードできます。",
     "disableUpdateNotifications": "アップデート通知を表示しない",
     "disableUpdateNotificationsDescription": "サイドバーの管理者ユーザーに表示される更新通知バナーを無効にします。",
-    "disableHideSidebar": "ファイルのプレビューや編集時にサイドバーを開いたままにする",
     "disableHideSidebarDescription": "有効にすると、ファイルのプレビューや編集時にサイドバーが自動的に非表示になりません。",
     "autoplayMedia": "メディアファイル閲覧時の自動再生",
     "autoplayMediaDescription": "閲覧時にメディアファイルを自動再生します。これは、ファイルがメディアファイルの場合にのみ機能します。",
@@ -698,8 +761,6 @@
     "hideSidebarFileActions": "サイドバーのファイル操作ボタンを隠す",
     "deleteWithoutConfirming": "確認プロンプトなしでファイルを削除する",
     "deleteWithoutConfirmingDescription": "確認プロンプトなしでファイルを削除します。注意して使用してください。",
-    "editorQuickSave": "エディタのクイック保存ボタン",
-    "editorQuickSaveDescription": "テキストエディタは常に保存アイコンを表示し、他の操作は非表示になります。",
     "previewOfficeDescription": "一覧表示でオフィスファイルのサムネイルを表示します",
     "disableThumbnailPreviews": "特定のファイル拡張子のサムネイルを無効にする",
     "disableThumbnailPreviewsDescription": "サムネイルプレビューを無効にするファイル拡張子をスペースで区切ったリスト（例：'.txt .html'）",
@@ -748,15 +809,101 @@
     "defaultViewMode": "デフォルトの表示モード",
     "defaultViewModeDescription": "新しいブラウザやデバイスでの初期表示モードです。ローカルにすでに保存されている表示設定を上書きすることはありません。",
     "defaultGallerySize": "デフォルトのサムネイルサイズ",
-    "defaultGallerySizeDescription": "新しいブラウザやデバイスでのギャラリーまたはリストのサムネイルの初期スケール（1～9）。ローカルにすでに保存されているサイズを上書きすることはありません。"
+    "defaultGallerySizeDescription": "新しいブラウザやデバイスでのギャラリーまたはリストのサムネイルの初期スケール（1～9）。ローカルにすでに保存されているサイズを上書きすることはありません。",
+    "disableHideSidebar": "サイドバーを常に表示する",
+    "showAdvancedProfile": "詳細なプロフィール設定を表示する",
+    "showAdvancedProfileDescription": "簡易プロフィール表示の代わりに、サイドバーに分類されたプロフィール設定を表示します。",
+    "accountOptions": "アカウント設定"
   },
   "editor": {
-    "uninitialized": "エディタの初期化に失敗しました。再読み込みしてください。",
-    "saveAbortedMessage": "保存操作が中断されました。アプリケーションのアクティブファイル（{activeFile}）と保存しようとしているファイル（{tryingToSave}）が一致しません。",
-    "fileSaved": "ファイルが保存された！",
-    "lines": "{count} 行",
-    "words": "{count} 単語",
-    "chars": "{count} 文字"
+    "stats": {
+      "lines": "{count} 行",
+      "words": "{count} 単語",
+      "chars": "{count} 文字"
+    },
+    "settings": {
+      "title": "エディター設定",
+      "keybinding": {
+        "label": "キーバインド",
+        "description": "お好みのキーバインドを設定してください！",
+        "ace": "Ace",
+        "vim": "Vim",
+        "emacs": "Emacs",
+        "sublime": "Sublime",
+        "vscode": "VSCode"
+      },
+      "overscroll": {
+        "label": "オーバースクロール",
+        "description": "エディターがコンテンツの終端を超えてスクロールできる量",
+        "none": "なし",
+        "half": "半分",
+        "full": "全体"
+      },
+      "tabSize": {
+        "label": "タブサイズ",
+        "description": "'TAB' キーがデフォルトで挿入するスペースの数"
+      },
+      "showIndentGuides": "インデントガイドを表示",
+      "showIndentGuidesDescription": "インデントガイドを表示します。ネストされたコードを編集する際に視認性が向上します",
+      "showGutter": "ガターを表示",
+      "showGutterDescription": "左側に行番号が表示されるコンテナ",
+      "fixedGutterWidth": "ガター幅を固定",
+      "fixedGutterWidthDescription": "オフの場合、ファイルの行数に応じてスクロール中にガターサイズが段階的に増加します",
+      "showLineNumbers": "行番号を表示",
+      "showLineNumbersDescription": "左側のガターに行番号を表示します。ガター自体は非表示になりません",
+      "relativeLineNumbers": "相対行番号",
+      "relativeLineNumbersDescription": "カーソルの現在位置からの相対行番号を表示します",
+      "customScrollbar": "カスタムスクロールバー",
+      "customScrollbarDescription": "ブラウザのネイティブスクロールバーを Ace 組み込みのものに置き換えます",
+      "wrapContent": "エディタで長い行を折り返す",
+      "wrapContentDescription": "エディタのコンテンツを折り返して、非常に長い行を常に表示したままにします",
+      "indentedSoftWrap": "インデント付きソフト折り返し",
+      "indentedSoftWrapDescription": "これが有効な場合、折り返されたテキストの先頭にインデントを追加します",
+      "autocompletion": "自動補完",
+      "autocompletionDescription": "手動で「ctrl + space」を押して自動補完を有効にします",
+      "liveAutocompletion": "ライブ自動補完",
+      "liveAutocompletionDescription": "これが有効な場合、入力中にフローティング自動補完ボックスが自動的に表示されます"
+    },
+    "uninitialized": "エディターの初期化に失敗しました。再読み込みしてください。",
+    "saveAbortedMessage": "保存操作が中止されました。アプリケーションのアクティブファイル ({activeFile}) が保存しようとしているファイル ({tryingToSave}) と一致しません。",
+    "splitView": "分割ビュー",
+    "exitSplitView": "分割ビューを終了",
+    "md": {
+      "clipboardActions": "クリップボードアクション",
+      "bold": "太字",
+      "italic": "斜体",
+      "strikethrough": "取り消し線",
+      "heading": "見出し",
+      "quote": "引用",
+      "inlineCode": "インラインコード",
+      "codeBlock": "コードブロック",
+      "bulletList": "箇条書きリスト",
+      "numberedList": "番号付きリスト",
+      "taskList": "タスクリスト",
+      "horizontalRule": "水平線",
+      "undo": "元に戻す",
+      "redo": "やり直し",
+      "moreOptions": "その他のオプション",
+      "inlineMath": "インライン数式",
+      "displayMath": "表示数式",
+      "highlight": "ハイライト",
+      "superscript": "上付き文字",
+      "subscript": "下付き文字",
+      "text": "テキスト",
+      "cell": "セル",
+      "column": "列",
+      "align": "配置",
+      "alignRight": "右揃え",
+      "alignLeft": "左揃え",
+      "alignCenter": "中央揃え",
+      "justify": "両端揃え",
+      "fontColor": "フォントの色"
+    },
+    "json": {
+      "formatJSON": "JSON形式",
+      "formatJSONSuccess": "JSON形式への変換に成功しました",
+      "invalidJSON": "無効なJSON：{message}"
+    }
   },
   "player": {
     "loop": "ループ",
@@ -823,6 +970,11 @@
     "audio": "オーディオ",
     "archive": "アーカイブ",
     "document": "ドキュメント",
+    "text": "テキスト",
+    "ebook": "電子書籍",
+    "font": "フォント",
+    "model3d": "3Dモデル",
+    "brokenLink": "リンク切れ",
     "binary": "バイナリ",
     "other": "その他"
   },
@@ -851,7 +1003,6 @@
       "browseFullLibrary": "アイコンライブラリをすべて見る"
     },
     "toolNotFound": "ツールが見つかりません",
-    "backToTools": "ツールに戻る",
     "fileWatcher": {
       "name": "ファイルウォッチャー",
       "description": "レイテンシ監視でリアルタイムにファイルを監視し、テールする",
@@ -869,7 +1020,8 @@
       "termTooShort": "各検索語は{minSearchLength} 文字以上でなければなりません。",
       "resultsTitle": "検索結果",
       "invalidSources": "少なくとも1つのソースをオンにする。",
-      "noResults": "一致するファイルやフォルダがありません。"
+      "noResults": "一致するファイルやフォルダがありません。",
+      "resultLimit": "検索結果の最大件数"
     },
     "activityViewer": {
       "name": "アクティビティビューア",
@@ -932,8 +1084,13 @@
       "webSessionNamed": "Webセッション（{name} ）",
       "scopeAccess": "アクセス状況",
       "eventAccessCreate": "アクセス 作成",
-      "eventAccessDelete": "アクセス 削除"
-    }
+      "eventAccessDelete": "アクセス 削除",
+      "eventFileModify": "ファイルの変更"
+    },
+    "toolAccessDefaults": "ツールのアクセス権のデフォルト設定",
+    "toolAccessDefaultsDescription": "新規ユーザーがデフォルトで利用できるツールを設定する",
+    "toolAccessDefaultsHelp": "新規ユーザー向けにツールを有効にし、必要に応じて、管理者以外のユーザーが設定を変更できないようアクセスを制限します。",
+    "accessDenied": "このツールをご利用いただけません。"
   },
   "messages": {
     "pathNotFound": "パスがファイルシステムに存在しない",
@@ -1035,5 +1192,25 @@
     "days": "日{suffix}",
     "months": "ヶ月{suffix}",
     "timeUnit": "時間単位"
+  },
+  "quotas": {
+    "title": "ストレージの割り当て容量",
+    "openDescription": "このフォルダのストレージ使用量制限ダイアログを開きます。",
+    "folderDescription": "このフォルダの保存容量に制限を設ける。",
+    "shareLimit": "この共有フォルダへの保存容量を制限する",
+    "shareLimitDescription": "このリンク経由でのアップロード回数をカウントします。また、所有者のソースクォータにも適用されます。",
+    "scopeLimit": "このソースの保存容量制限",
+    "scopeLimitDescription": "このソースにおける、このユーザーの割り当てに対するキャップの保存容量。",
+    "indexingDisabledMeterHint": "このソースではインデックス作成が無効になっています。追跡された使用状況のみ利用可能です。",
+    "meterIndexHint": "このフォルダ内のインデックス登録済みファイルの合計サイズを使用します。インデックスの更新時に、FileBrowserの外で行われた変更も含まれます。",
+    "meterAccountedHint": "FileBrowser を通じて行われたアップロード、保存、削除のみをカウントします。",
+    "meterIndexScope": "インデックス付きサイズ",
+    "meterAccounted": "利用状況の追跡",
+    "usageCounting": "使用回数を以下ごとに集計する",
+    "usageSyncPending": "使用状況は現在もインデックスとの同期中です。",
+    "accountedFallback": "インデックス化されたサイズはまだ準備ができていません。インデックスが利用可能になるまでは、追跡された使用量を使用します。",
+    "errors": {
+      "exceeded": "ストレージの割り当て上限を超えました"
+    }
   }
 }

@@ -1,13 +1,14 @@
 import { reactive } from "vue";
-import { resourcesApi } from "@/api";
-import { mutations, state } from "@/store";
-import { getters } from "@/store/getters";
-import { notify } from "@/notify";
-import i18n from "@/i18n";
+import { resourcesApi } from "@/api/index.js";
+import { getters, mutations, state } from "@/store/index.ts";
+import { notify } from "@/notify/index.ts";
+import i18n from "@/i18n/index.ts";
 import {
   notifyUploadComplete,
   notifyUploadError,
-} from "@/utils/appNotifications";
+  notifyOperationError,
+} from "@/utils/appNotifications.js";
+import { rejectUploadIfQuotaExceeded, isQuotaExceededError, extractQuotaErrorMessage } from "@/utils/uploadQuota.js";
 
 /**
  * Upload session token for isolating concurrent uploads to the same path.
@@ -106,7 +107,12 @@ class UploadManager {
     this.probedDirs = new Set(); // Track directories that were probed/created during conflict check
     this.progressTimeouts = new Map(); // Track progress timeouts per upload ID
     this.lastUploadActivityTime = null;
-    this.PROGRESS_TIMEOUT_MS = 10000; // 10 seconds without upload activity = pause
+    this.PROGRESS_TIMEOUT_MS = 10000; // default: 10 seconds without upload activity = pause (see progressTimeoutMs)
+    // Once the whole body of a request has been sent there are no more progress events until the server
+    // answers, and it only answers after saving the data (for the last chunk of a file, the whole file is
+    // flushed to disk), which can take a long time on slow disks. Wait much longer for that answer.
+    this.SERVER_RESPONSE_TIMEOUT_MS = 600000; // 10 minutes
+    this.quotaBatchAborted = false;
   }
 
   setOnConflict(handler) {
@@ -224,6 +230,12 @@ class UploadManager {
     }
     if (basePath.slice(-1) !== "/") {
       basePath += "/";
+    }
+
+    this.quotaBatchAborted = false;
+
+    if (await rejectUploadIfQuotaExceeded(basePath, items)) {
+      return;
     }
 
     // Pre-upload conflict check for top-level directories
@@ -434,17 +446,28 @@ class UploadManager {
       return;
     }
 
-    const maxConcurrent = state.user.fileLoading?.maxConcurrentUpload || 3;
-    while (
-      this.activeUploads < maxConcurrent &&
-      this.hasPending()
-    ) {
-      const upload = this.queue.find((item) => item.status === "pending");
-      if (upload) {
-        if (this.overwriteAll) {
-          upload.overwrite = true;
+    if (this.quotaBatchAborted) {
+      // Still run batch bookkeeping below; only block scheduling new uploads.
+    } else {
+      const maxConcurrent = state.user.fileLoading?.maxConcurrentUpload || 3;
+      while (
+        this.activeUploads < maxConcurrent &&
+        this.hasPending()
+      ) {
+        // Create directories one at a time (parent first) before any files: the
+        // backend uses MkdirAll, so a child finishing first makes its parent 409.
+        if (this.queue.some((item) => item.type === "directory" && item.status === "uploading")) {
+          break;
         }
-        this.start(upload.id);
+        const upload =
+          this.queue.find((item) => item.type === "directory" && item.status === "pending") ||
+          this.queue.find((item) => item.status === "pending");
+        if (upload) {
+          if (this.overwriteAll) {
+            upload.overwrite = true;
+          }
+          this.start(upload.id);
+        }
       }
     }
 
@@ -490,11 +513,14 @@ class UploadManager {
     upload.status = "uploading";
 
     try {
+      let promise;
       if (getters.isShare()) {
-        await resourcesApi.postPublic(state.shareInfo?.hash, upload.path, new Blob([]), upload.overwrite, undefined, {}, true);
+        promise = resourcesApi.postPublic(state.shareInfo?.hash, upload.path, new Blob([]), upload.overwrite, undefined, {}, true);
       } else {
-        await resourcesApi.post(upload.source, upload.path, new Blob([]), upload.overwrite, undefined, {}, true);
+        promise = resourcesApi.post(upload.source, upload.path, new Blob([]), upload.overwrite, undefined, {}, true);
       }
+      upload.xhrPromise = promise;
+      await promise;
 
       upload.status = "completed";
       upload.progress = 100;
@@ -521,6 +547,7 @@ class UploadManager {
       const progress = (percent) => {
         this.updateProgress(upload, percent);
       };
+      const onSent = () => this.markSentToServer(upload);
 
       // Start progress timeout monitoring
       upload.lastProgressTime = Date.now();
@@ -532,18 +559,19 @@ class UploadManager {
           promise = resourcesApi.postPublic(state.shareInfo?.hash, upload.path, upload.file, upload.overwrite, progress, {
             "X-File-Upload-Session": upload.sessionId,
             "X-File-Total-Size": upload.size,
-          });
+          }, false, onSent);
         } else {
           promise = resourcesApi.post(upload.source, upload.path, upload.file, upload.overwrite, progress, {
             "X-File-Upload-Session": upload.sessionId,
             "X-File-Total-Size": upload.size,
-          });
+          }, false, onSent);
         }
 
         upload.xhrPromise = promise;
         upload.xhr = promise.xhr;
         await promise;
 
+        upload.awaitingServer = false;
         this.recordUploadActivity(upload);
         // Clear timeout on successful completion
         this.clearProgressTimeout(upload.id);
@@ -552,6 +580,7 @@ class UploadManager {
         upload.connectionIssue = false;
         notifyUploadComplete(upload);
       } catch (err) {
+        upload.awaitingServer = false;
         this.clearProgressTimeout(upload.id);
         await this.handleUploadError(upload, err);
       } finally {
@@ -585,6 +614,8 @@ class UploadManager {
         this.updateProgress(upload, Math.round(progress * 10) / 10);
       };
 
+      const onSent = () => this.markSentToServer(upload);
+
       try {
         let promise;
         if (getters.isShare()) {
@@ -598,7 +629,9 @@ class UploadManager {
               "X-File-Upload-Session": upload.sessionId,
               "X-File-Chunk-Offset": upload.chunkOffset,
               "X-File-Total-Size": upload.size,
-            }
+            },
+            false,
+            onSent
           );
         } else {
           promise = resourcesApi.post(
@@ -611,7 +644,9 @@ class UploadManager {
               "X-File-Upload-Session": upload.sessionId,
               "X-File-Chunk-Offset": upload.chunkOffset,
               "X-File-Total-Size": upload.size,
-            }
+            },
+            false,
+            onSent
           );
         }
 
@@ -622,9 +657,15 @@ class UploadManager {
         // Only increment chunkOffset after successful chunk upload.
         // This ensures that if we pause/error mid-chunk, we'll retry that chunk on resume.
         upload.chunkOffset += chunk.size;
+        // The server answered: back to the normal limit for the next chunk.
+        upload.awaitingServer = false;
         // A completed chunk is activity even when no progress event was emitted.
         this.recordUploadActivity(upload);
+        if (upload.chunkOffset < upload.size) {
+          this.startProgressTimeout(upload);
+        }
       } catch (err) {
+        upload.awaitingServer = false;
         this.clearProgressTimeout(upload.id);
         await this.handleUploadError(upload, err);
         break; // Exit loop on error or pause
@@ -663,11 +704,11 @@ class UploadManager {
 
   resumeAll() {
     this.isOverallPaused = false;
-    this.queue.forEach((upload) => {
+    for (const upload of this.queue) {
       if (upload.status === "paused") {
         this.resume(upload.id);
       }
-    });
+    }
   }
 
   activeXhr(upload) {
@@ -704,6 +745,7 @@ class UploadManager {
     }
     this.abortUpload(upload);
     upload.status = "paused";
+    upload.awaitingServer = false;
     this.clearProgressTimeout(id);
   }
 
@@ -720,7 +762,29 @@ class UploadManager {
     this.lastUploadActivityTime = upload.lastProgressTime;
   }
 
-  startProgressTimeout(upload, delay = this.PROGRESS_TIMEOUT_MS) {
+  /** Time without upload activity before pausing: the user's setting, or the default when it is unset. */
+  progressTimeoutMs() {
+    const seconds = state.user?.fileLoading?.uploadStallTimeoutSeconds;
+    return seconds > 0 ? seconds * 1000 : this.PROGRESS_TIMEOUT_MS;
+  }
+
+  /** How long an upload may go without activity: longer while the server is saving the data it received. */
+  stallLimitMs(upload) {
+    const progressTimeout = this.progressTimeoutMs();
+    return upload.awaitingServer ? Math.max(this.SERVER_RESPONSE_TIMEOUT_MS, progressTimeout) : progressTimeout;
+  }
+
+  /** The request body was sent in full; the server is saving it and will answer when it is done. */
+  markSentToServer(upload) {
+    if (upload.status !== "uploading" || !this.findById(upload.id)) {
+      return;
+    }
+    upload.awaitingServer = true;
+    this.recordUploadActivity(upload);
+    this.startProgressTimeout(upload);
+  }
+
+  startProgressTimeout(upload, delay = this.stallLimitMs(upload)) {
     // Clear any existing timeout
     this.clearProgressTimeout(upload.id);
 
@@ -733,11 +797,12 @@ class UploadManager {
           this.lastUploadActivityTime ?? 0
         );
         const idleTime = Date.now() - lastActivity;
-        if (idleTime < this.PROGRESS_TIMEOUT_MS) {
-          this.startProgressTimeout(upload, this.PROGRESS_TIMEOUT_MS - idleTime);
+        const limit = this.stallLimitMs(upload);
+        if (idleTime < limit) {
+          this.startProgressTimeout(upload, limit - idleTime);
           return;
         }
-        console.log(`Upload ${upload.id} stalled - no progress for ${this.PROGRESS_TIMEOUT_MS}ms, pausing`);
+        console.log(`Upload ${upload.id} stalled - no progress for ${limit}ms, pausing`);
         upload.connectionIssue = true;
         void this.pause(upload.id);
         upload.errorDetails = "Connection stalled - upload paused. Click resume to retry.";
@@ -888,7 +953,34 @@ class UploadManager {
     return true;
   }
 
+  handleQuotaExceededBatch(err, upload) {
+    const message = extractQuotaErrorMessage(err);
+    if (!this.quotaBatchAborted) {
+      this.quotaBatchAborted = true;
+      for (const item of this.queue) {
+        if (item.status === "uploading") {
+          this.abortUpload(item);
+        }
+        if (item.status === "pending" || item.status === "uploading") {
+          item.status = "error";
+          item.errorDetails = message;
+          item.connectionIssue = false;
+        }
+      }
+      notify.showError(message);
+      notifyOperationError(message);
+    }
+    upload.status = "error";
+    upload.connectionIssue = false;
+    upload.errorDetails = message;
+  }
+
   async handleUploadError(upload, err) {
+    if (isQuotaExceededError(err)) {
+      this.handleQuotaExceededBatch(err, upload);
+      return;
+    }
+
     // Check if the error is a 409 Conflict
     if (err?.response?.status === 409) {
       upload.status = "conflict";

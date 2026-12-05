@@ -43,11 +43,15 @@
     "requestTimedOut": "Došlo k časovému limitu požiadavky. Skontrolujte nastavenia siete alebo reverzného proxy."
   },
   "files": {
+    "sortByCreationTime": "Radiť podľa času vytvorenia",
+    "creationTime": "Čas vytvorenia",
+    "emptyFile": "Prázdny súbor",
     "lastModified": "Posledná zmena",
     "multipleSelectionEnabled": "Zapnutý viacnásobný výber",
     "sortByLastModified": "Zoradiť podľa dátumu",
     "sortByName": "Zoradiť podľa názvu",
     "sortBySize": "Zoradiť podľa veľkosti",
+    "sortByType": "Zoradiť podľa typu",
     "noPreview": "Pre tento súbor nie je dostupný náhľad.",
     "noDownloadAccess": "Stiahnutie nie je k dispozícii.",
     "newFile": "Nový súbor{suffix}",
@@ -115,10 +119,10 @@
     "el": "Ελληνικά",
     "en": "English",
     "es": "Español",
+    "eu": "Euskara",
     "fr": "Français",
     "he": "עברית",
     "hu": "Magyar",
-    "is": "Icelandic",
     "it": "Italiano",
     "ja": "日本語",
     "ko": "한국어",
@@ -146,12 +150,17 @@
     "failedLogin": "Nepodarilo sa prihlásiť",
     "invalidCredentials": "Zadané neplatné poverenia",
     "passkeyLogin": "Použiť Passkey",
+    "recaptchaRequired": "Vyžaduje sa overenie Recaptcha",
     "requirePasswordChangeTitle": "Zmeňte si heslo",
     "requirePasswordChangeInstructions": "Pred pokračovaním je potrebné nastaviť nové heslo.",
     "requirePasswordChangeSuccess": "Heslo bolo aktualizované. Teraz ste prihlásení.",
     "requirePasswordChangeMustDiffer": "Nové heslo sa nesmie zhodovať s vaším súčasným heslom"
   },
   "prompts": {
+    "noTemplate": "Vaša šablóna je prázdna!",
+    "newFileTemplate": "Šablóna nového súboru",
+    "newFileTemplateMessage": "Tu pridajte nové názvy súborov, budú sa používať ako šablóna na vytváranie nových súborov v kontextovej ponuke!",
+    "newFileTemplatePlaceholder": "Zadajte názov súboru s príponou",
     "deleteMessageSingle": "Naozaj chcete odstrániť tento súbor/priečinok?",
     "deleteTitle": "Odstránenie súborov",
     "displayName": "Zobrazený názov:",
@@ -221,7 +230,6 @@
     "selectPath": "Vyberte cestu",
     "renameSuccess": "Položka bola úspešne premenovaná!",
     "newFileSuccess": "Súbor bol úspešne vytvorený!",
-    "moveFailed": "Presun zlyhal",
     "operationFailed": "Operácia zlyhala",
     "partialSuccess": "Niektoré operácie zlyhali: {succeeded} sa podarilo, {failed} sa nepodarilo",
     "renameFailed": "Nepodarilo sa premenovať položku",
@@ -235,6 +243,15 @@
     "unarchiveMessage": "Vyberte, kam sa má archív extrahovať.",
     "unarchiveDestination": "Výpis na:",
     "unarchiveSuccess": "Archív úspešne extrahovaný!",
+    "zipFilenameEncoding": "Filename encoding",
+    "zipEncodingLoading": "Checking ZIP filenames…",
+    "zipEncodingError": "Could not read the ZIP filename preview.",
+    "zipEncodingRetry": "Retry preview",
+    "zipEncodingChoose": "Choose an encoding",
+    "zipEncodingSuggested": "suggested",
+    "zipEncodingHint": "Check the filenames below before extracting. Suggestions may be incorrect; ZIP Unicode metadata takes precedence.",
+    "zipFilenamePreview": "Filename preview",
+    "zipEncodingUnavailable": "No supported encoding can decode all filenames in this ZIP.",
     "downloadFailed": "Sťahovanie po častiach zlyhalo - ak sa to opakuje, skúste zmenšiť veľkosť časti: {message}",
     "confirmPasswordToSaveUser": "Zadajte svoje aktuálne heslo, aby ste tieto zmeny používateľa uložili."
   },
@@ -309,6 +326,11 @@
     "disableUserSettings": "Deaktivovať stránku nastavení používateľa",
     "userDefaultFieldLockedFromConfig": "Toto predvolené nastavenie je definované v konfiguračnom súbore a tu ho nie je možné zmeniť.",
     "sourceAccessDefaultsHelp": "Na zdrojové súbory a nových používateľov sa uplatňujú predvolené oprávnenia súborov. Nastavenie „Enforce“ uzamkne túto hodnotu pre všetkých používateľov, ktorí nie sú správcami.",
+    "editAsYaml": "Upraviť ako YAML",
+    "userEditPreferences": "Nastavenia používateľa",
+    "userEditTools": "Prístup k nástrojom",
+    "userEditToolsDescription": "Nastavte, ku ktorým nástrojom má tento používateľ prístup",
+    "userEditSidebarLinks": "Odkazy v bočnom paneli",
     "passwordRequirementsMatch": "Heslá sa zhodujú",
     "passwordRequirementsMinLength": "Minimálne {min} znakov",
     "requirePasswordChange": "Vyžadovať zmenu hesla pri nasledujúcom prihlásení"
@@ -332,10 +354,7 @@
     "linkUrl": "Adresa URL prepojenia",
     "linkUrlPlaceholder": "Zadajte adresu URL alebo cestu (napr. /files/path alebo https://example.com).",
     "linkIcon": "Ikona prepojenia",
-    "linksUpdatedSuccess": "Odkazy na bočnom paneli úspešne aktualizované!",
-    "linksUpdateFailed": "Nepodarilo sa aktualizovať odkazy na bočnom paneli",
     "sourceNotAccessible": "Tento zdroj už nie je prístupný",
-    "noLinksYet": "Zatiaľ nie sú nakonfigurované žiadne odkazy. Pridajte svoj prvý odkaz nižšie.",
     "customizeShareLinksDescription": "Prispôsobte si odkazy zobrazené na bočnom paneli pre túto akciu. Ťahaním a púšťaním môžete zmeniť poradie.",
     "editLink": "Upraviť odkaz",
     "selectShare": "Vyberte položku Zdieľať",
@@ -344,7 +363,6 @@
     "pickIcon": "Výber ikony",
     "pickIconDescription": "Vyhľadajte a vyberte ikonu z knižnice Material Icons",
     "linkIconPlaceholder": "Voliteľne zadajte názov ikony materiálu",
-    "switchMode": "Prepnúť režim bočného panela",
     "showIndexedUsageDescription": "Zobrazenie lišty používania vypočítanej z indexovaných súborov v zdroji.",
     "showDiskUsageDescription": "Zobrazenie lišty využitia z veľkosti disku/oddielu podľa hlásenia operačného systému. Táto veľkosť bude pravdepodobne väčšia a zahŕňa aj súbory, ktoré nie sú indexované.",
     "usageTextDisplay": "Ktorý text použitia sa má zobraziť?",
@@ -353,6 +371,12 @@
     "dividerNamePlaceholder": "Text oddeľovača (nechajte prázdny, aby sa zobrazil riadok)",
     "showIndexedUsage": "Zobraziť použitie podľa indexu",
     "showDiskUsage": "Zobraziť využitie podľa údajov z disku/partície",
+    "sidebarLinkDefaults": "Predvolené nastavenia odkazov v bočnom paneli",
+    "sidebarLinkDefaultsDescription": "Nastavte predvolené a povinné odkazy v bočnom paneli pre všetkých používateľov.",
+    "sidebarLinkDefaultsHelp": "Toto sú predvolené odkazy, ktoré sa pridajú všetkým novým používateľom. Ak nastavíte odkaz ako povinný, pridá sa všetkým používateľom a používatelia bez správcovských oprávnení ho nebudú môcť odstrániť.",
+    "sidebarLinkDefaultSourceHelp": "Platí len v prípade, že má používateľ prístup k tomuto zdroju.",
+    "sidebarLinkDefaultsYamlInvalid": "Neplatný formát YAML. Skontrolujte formát a skúste to znova.",
+    "switchMode": "Prepínanie medzi odkazmi a navigačným stromom",
     "rootFilesystemOnly": "Obmedziť využitie disku na zdrojový súborový systém",
     "rootFilesystemOnlyDescription": "Ak je táto voľba zapnutá, vykazuje sa len súborový systém obsahujúci zdrojovú cestu. Ak je vypnutá (predvolené nastavenie), celková veľkosť disku zahŕňa aj súborové systémy pripojené pod zdrojovou cestou, pričom zdieľané fondy, ako napríklad dátové súbory ZFS, sa počítajú len raz."
   },
@@ -424,7 +448,9 @@
     "selectBannerImage": "Vyberte obrázok bannera",
     "selectFaviconImage": "Vyberte obrázok favicon",
     "deleteFailed": "Nepodarilo sa odstrániť podiel",
-    "readOnlySourceNotice": "Tento zdroj je len na čítanie. Zdieľania nahrávania a oprávnenia, ktoré upravujú súbory, sú zakázané."
+    "readOnlySourceNotice": "Tento zdroj je len na čítanie. Zdieľania nahrávania a oprávnenia, ktoré upravujú súbory, sú zakázané.",
+    "shareDefaults": "Predvolené nastavenia zdieľania",
+    "shareDefaultsDescription": "Nakonfigurujte predvolené nastavenia zdieľania pre nové zdieľané priečinky a vynúťte dodržiavanie zásad pre používateľov, ktorí nie sú správcami."
   },
   "api": {
     "createdAt": "Vytvorené v:",
@@ -477,6 +503,8 @@
     "passwordRequiredForGeneration": "Na vygenerovanie autentifikačného kódu je potrebné vaše heslo."
   },
   "general": {
+    "import": "Importovať",
+    "export": "Exportovať",
     "name": "Názov",
     "path": "Cesta",
     "user": "Používateľ",
@@ -528,6 +556,8 @@
     "verify": "Overiť{suffix}",
     "close": "Zatvoriť{suffix}",
     "copy": "Kopírovať{suffix}",
+    "paste": "Vložiť",
+    "cut": "Vystrihnúť",
     "create": "Vytvoriť stránku{suffix}",
     "delete": "Odstrániť{suffix}",
     "download": "Stiahnite si{suffix}",
@@ -629,26 +659,52 @@
     "viewFiles": "Zobraziť a vymenovať súbory",
     "source": "{prefix}Zdroj{suffix}",
     "sources": "{prefix}Zdroje{suffix}",
-    "enforce": "Uplatniť{suffix}"
+    "enforce": "Uplatniť{suffix}",
+    "limit": "Limit{suffix}",
+    "remove": "Odstrániť{suffix}",
+    "saved": "Uložené{suffix}",
+    "removed": "Odstránené{suffix}",
+    "back": "Späť{suffix}"
   },
   "access": {
+    "access": "Prístup",
     "rules": "Pravidlá prístupu",
     "deny": "Odmietnuť",
     "allow": "Povoľte",
     "allowDeny": "Povoliť/odmietnuť",
     "userGroup": "Používateľ/skupina",
-    "enterName": "Zadajte meno používateľa alebo skupiny",
-    "deleted": "Prístupové pravidlo odstránené!",
-    "added": "Pridané pravidlo prístupu!",
     "accessManagement": "Správa prístupu",
     "totalDenied": "Odmietnuté",
     "totalAllowed": "Povolené",
     "all": "Odmietnuť všetko",
     "defaultBehaviorDescription": "Toto ukazuje, čo sa stane, keď sa používateľ pokúsi získať prístup k ceste, kde neexistujú žiadne špecifické pravidlá prístupu. \"Allow\" (Povoliť) znamená, že používatelia majú predvolený prístup, \"Deny\" (Odmietnuť) znamená, že používatelia sú predvolene blokovaní, pokiaľ to nie je výslovne povolené.",
     "defaultBehavior": "Predvolená akcia{suffix}",
-    "deletedCascade": "Prístupové pravidlá odstránené z cesty a všetkých podcestí!",
     "cascadeDelete": "Rekurzívne vymazanie",
-    "cascadeDeleteDescription": "Ak je táto možnosť povolená, odstránením pravidla prístupu sa odstráni aj zo všetkých podadresárov. To umožňuje úplne odstrániť používateľa alebo skupinu z celého stromu adresárov."
+    "cascadeDeleteDescription": "Ak je táto možnosť povolená, odstránením pravidla prístupu sa odstráni aj zo všetkých podadresárov. To umožňuje úplne odstrániť používateľa alebo skupinu z celého stromu adresárov.",
+    "hasRules": "Nastavené pravidlá prístupu",
+    "manageDescription": "Pravidlá otvoreného prístupu pre túto trasu.",
+    "groups": "Skupiny",
+    "newGroup": "Nová skupina",
+    "editGroup": "Upraviť skupinu",
+    "groupName": "Názov skupiny",
+    "userGroups": "Skupiny",
+    "groupMembers": "Členovia",
+    "deleteGroupConfirm": "Odstrániť skupinu „{name}“? Bude tiež odstránená zo všetkých pravidiel prístupu.",
+    "groupsOidcNote": "Členovia skupín synchronizovaných cez OIDC sa pri každom prihlásení týchto používateľov obnovia od poskytovateľa identity.",
+    "userGroupsDescription": "Skupiny, do ktorých tento používateľ patrí",
+    "membersCount": "Členovia: {count}",
+    "userGroupsCount": "Skupiny: {count}",
+    "groupNameRequired": "Názov skupiny je povinný.",
+    "groupNameTooShort": "Group name must be at least {min} characters.",
+    "groupNameTooLong": "Názov skupiny nesmie presiahnuť {max} znakov.",
+    "groupNameInvalid": "Názov skupiny nesmie obsahovať riadiace znaky.",
+    "groupExists": "Skupina s týmto názvom už existuje.",
+    "selectEntities": "Vybrať",
+    "selectUser": "Vyberte používateľa",
+    "selectUsers": "Vybrať používateľov",
+    "selectGroup": "Vyberte skupinu",
+    "selectGroups": "Vybrať skupiny",
+    "refineSearch": "Zobrazujú sa prvé výsledky pre „ {count} “. Upresnite vyhľadávanie, ak chcete zobraziť viac výsledkov."
   },
   "fileLoading": {
     "title": "Nahrávanie a sťahovanie",
@@ -660,7 +716,9 @@
     "clearAllDescription": "Tlačidlo Vymazať dokončené vymaže všetky odoslania v stave dokončenia vrátane chybových, pozastavených a konfliktných stavov.",
     "uploadSettings": "Nastavenia nahrávania",
     "downloadChunkSizeMb": "Veľkosť preberaného úseku v MB",
-    "downloadChunkSizeMbHelp": "Veľkosť časti pre sťahovanie v častiach. Súbory väčšie ako táto veľkosť sa budú sťahovať po častiach, aby sa zabránilo problémom s časovým limitom (napr. chybám Cloudflare 524). Nastavenie na hodnotu 0 vypne sťahovanie v častiach."
+    "downloadChunkSizeMbHelp": "Veľkosť časti pre sťahovanie v častiach. Súbory väčšie ako táto veľkosť sa budú sťahovať po častiach, aby sa zabránilo problémom s časovým limitom (napr. chybám Cloudflare 524). Nastavenie na hodnotu 0 vypne sťahovanie v častiach.",
+    "uploadStallTimeoutSeconds": "Časový limit zaseknutého nahrávania v sekundách",
+    "uploadStallTimeoutSecondsHelp": "Počet sekúnd, počas ktorých môže nahrávanie prebiehať bez akéhokoľvek postupu, kým sa pozastaví. Zvýšte ho pri pomalých alebo nestabilných pripojeniach alebo ak sa súbory čítajú z pomalých diskov. Hodnoty menšie ako 1 použijú predvolenú hodnotu 10 sekúnd."
   },
   "colors": {
     "red": "červená",
@@ -671,6 +729,12 @@
     "orange": "oranžová"
   },
   "profileSettings": {
+    "showTypeColumn": "Zobraziť stĺpec Typ",
+    "showTypeColumnDescription": "Zobraziť stĺpec Typ v zobrazení zoznamu a kompaktnom zobrazení v hlavnom výpise.",
+    "showCreationDateColumn": "Zobraziť stĺpec Dátum vytvorenia",
+    "showCreationDateColumnDescription": "Zobraziť stĺpec Dátum vytvorenia v zobrazení zoznamu a kompaktnom zobrazení v hlavnom výpise.",
+    "promptRightCloseButton": "Zobraziť tlačidlo zatvorenia výziev vpravo",
+    "promptRightCloseButtonDescription": "Zobraziť tlačidlo zatvorenia výziev na pravej strane namiesto ľavej",
     "hideFileExt": "Skryť určité súbory (podľa prípony)",
     "hideFileExtDescription": "Zoznam prípon súborov oddelených medzerami. Prípony zadané v tomto poli budú skryté v celom používateľskom rozhraní (vizuálne, napr. v zozname alebo strome súborov) — Stále sú prístupné.",
     "preferEditorForMarkdown": "Uprednostniť editor pre Markdown súbory",
@@ -686,7 +750,6 @@
     "showQuickDownloadDescription": "Zobrazenie ikony na stiahnutie pre rýchly prístup ku každej položke súboru, na ktorú možno kliknúť a okamžite ju stiahnuť.",
     "disableUpdateNotifications": "Zakázať zobrazovanie aktualizácie oznámení",
     "disableUpdateNotificationsDescription": "Zakázanie bannera s oznámením o aktualizácii, ktorý sa zobrazuje používateľom administrátora na bočnom paneli.",
-    "disableHideSidebar": "Ponechanie bočného panela otvoreného pri náhľade alebo úprave súborov",
     "disableHideSidebarDescription": "Ak je táto funkcia povolená, bočný panel sa pri náhľade alebo úprave súborov automaticky neskrýva.",
     "autoplayMedia": "Automatické prehrávanie mediálnych súborov pri prezeraní",
     "autoplayMediaDescription": "Automatické prehrávanie mediálnych súborov pri prezeraní. Toto bude fungovať len vtedy, ak je súbor mediálnym súborom.",
@@ -698,8 +761,6 @@
     "hideSidebarFileActions": "Skrytie tlačidla akcií so súbormi v bočnom paneli",
     "deleteWithoutConfirming": "Odstránenie súborov bez výzvy na potvrdenie",
     "deleteWithoutConfirmingDescription": "Odstránenie súborov bez výzvy na potvrdenie. Toto bude fungovať len vtedy, ak je súbor mediálnym súborom.",
-    "editorQuickSave": "Tlačidlo rýchleho uloženia v editore",
-    "editorQuickSaveDescription": "V textovom editore sa vždy zobrazí ikona uloženia a všetky ostatné akcie sa skryjú.",
     "previewOfficeDescription": "Zobrazenie miniatúr pre typy kancelárskych súborov v zobrazení zoznamu",
     "disableThumbnailPreviews": "Zakázanie miniatúr pre určité prípony súborov",
     "disableThumbnailPreviewsDescription": "Zoznam prípon súborov oddelených medzerou, pre ktoré sa majú vypnúť náhľady miniatúr (napr. \".txt .html\").",
@@ -748,15 +809,101 @@
     "defaultViewMode": "Predvolený režim zobrazenia",
     "defaultViewModeDescription": "Režim počiatočného zobrazenia v nových prehliadačoch alebo na nových zariadeniach. Neprepisuje nastavenia zobrazenia, ktoré sú už uložené lokálne.",
     "defaultGallerySize": "Predvolená veľkosť náhľadu",
-    "defaultGallerySizeDescription": "Počiatočné zväčšenie miniatúr v galérii alebo zozname (1–9) v nových prehliadačoch alebo na nových zariadeniach. Neprepisuje veľkosti, ktoré sú už uložené lokálne."
+    "defaultGallerySizeDescription": "Počiatočné zväčšenie miniatúr v galérii alebo zozname (1–9) v nových prehliadačoch alebo na nových zariadeniach. Neprepisuje veľkosti, ktoré sú už uložené lokálne.",
+    "disableHideSidebar": "Vždy zobraziť bočný panel",
+    "showAdvancedProfile": "Zobraziť pokročilé nastavenia profilu",
+    "showAdvancedProfileDescription": "Zobraziť nastavenia profilu podľa kategórií v bočnom paneli namiesto zjednodušeného zobrazenia profilu.",
+    "accountOptions": "Možnosti účtu"
   },
   "editor": {
-    "uninitialized": "Nepodarilo sa inicializovať editor. Prosím, načítajte ho znova.",
-    "saveAbortedMessage": "Operácia uloženia sa prerušila. Aktívny súbor aplikácie ({activeFile}) sa nezhoduje so súborom, ktorý sa pokúšate uložiť ({tryingToSave}).",
-    "fileSaved": "Súbor uložený!",
-    "lines": "{count} riadkov",
-    "words": "{count} slov",
-    "chars": "{count} znakov"
+    "stats": {
+      "lines": "{count} riadkov",
+      "words": "{count} slov",
+      "chars": "{count} znakov"
+    },
+    "settings": {
+      "title": "Nastavenia editora",
+      "keybinding": {
+        "label": "Klávesové skratky",
+        "description": "Nastavte si preferované klávesové skratky!",
+        "ace": "Ace",
+        "vim": "Vim",
+        "emacs": "Emacs",
+        "sublime": "Sublime",
+        "vscode": "VSCode"
+      },
+      "overscroll": {
+        "label": "Presah",
+        "description": "Ako ďaleko môže editor posúvať za koniec obsahu",
+        "none": "Žiadne",
+        "half": "Polovica",
+        "full": "Plné"
+      },
+      "tabSize": {
+        "label": "Veľkosť tabulátora",
+        "description": "Koľko medzier by mal kláves 'TAB' predvolene vložiť"
+      },
+      "showIndentGuides": "Zobraziť vodítka odsadenia",
+      "showIndentGuidesDescription": "Zobrazí vodítka odsadenia, čo vám poskytne lepšiu orientáciu pri úprave vnoreného kódu",
+      "showGutter": "Zobraziť okraj",
+      "showGutterDescription": "Kontajner, kde sa vľavo nachádzajú čísla riadkov",
+      "fixedGutterWidth": "Pevná šírka okraja",
+      "fixedGutterWidthDescription": "Keď je vypnuté, postupne zväčšuje veľkosť okraja pri posúvaní v závislosti od počtu riadkov v súbore",
+      "showLineNumbers": "Zobraziť čísla riadkov",
+      "showLineNumbersDescription": "Zobrazí čísla riadkov v ľavom okraji, neskrýva samotný okraj",
+      "relativeLineNumbers": "Relatívne čísla riadkov",
+      "relativeLineNumbersDescription": "Zobrazí čísla riadkov relatívne k aktuálnej pozícii kurzora",
+      "customScrollbar": "Vlastný posuvník",
+      "customScrollbarDescription": "Nahradí natívny posuvník prehliadača vstavaným posuvníkom Ace",
+      "wrapContent": "Zalamovať dlhé riadky v editore",
+      "wrapContentDescription": "Zalamuje obsah editora, aby veľmi dlhé riadky zostali vždy viditeľné",
+      "indentedSoftWrap": "Mäkké zalamovanie s odsadením",
+      "indentedSoftWrapDescription": "Keď je táto možnosť povolená, pridá odsadenie na začiatok zalomeného textu",
+      "autocompletion": "Automatické dopĺňanie",
+      "autocompletionDescription": "Povolí automatické dopĺňanie manuálnym stlačením 'ctrl + space'",
+      "liveAutocompletion": "Živé automatické dopĺňanie",
+      "liveAutocompletionDescription": "Keď je táto možnosť povolená, plávajúce pole automatického dopĺňania sa zobrazí automaticky počas písania"
+    },
+    "uninitialized": "Nepodarilo sa inicializovať editor. Obnovte stránku.",
+    "saveAbortedMessage": "Ukladanie bolo prerušené. Aktívny súbor aplikácie ({activeFile}) sa nezhoduje so súborom, ktorý sa pokúšate uložiť ({tryingToSave}).",
+    "splitView": "Rozdelené zobrazenie",
+    "exitSplitView": "Ukončiť rozdelené zobrazenie",
+    "md": {
+      "clipboardActions": "Akcie so schránkou",
+      "bold": "Tučné",
+      "italic": "Kurzíva",
+      "strikethrough": "Preškrtnuté",
+      "heading": "Nadpis",
+      "quote": "Citácia",
+      "inlineCode": "Riadkový kód",
+      "codeBlock": "Blok kódu",
+      "bulletList": "Zoznam s odrážkami",
+      "numberedList": "Číslovaný zoznam",
+      "taskList": "Zoznam úloh",
+      "horizontalRule": "Vodorovná čiara",
+      "undo": "Späť",
+      "redo": "Znova",
+      "moreOptions": "Ďalšie možnosti",
+      "inlineMath": "Riadková matematika",
+      "displayMath": "Samostatná matematika",
+      "highlight": "Zvýraznenie",
+      "superscript": "Horný index",
+      "subscript": "Dolný index",
+      "text": "Text",
+      "cell": "Bunka",
+      "column": "Stĺpec",
+      "align": "Zarovnanie",
+      "alignRight": "Zarovnať vpravo",
+      "alignLeft": "Zarovnať vľavo",
+      "alignCenter": "Zarovnať na stred",
+      "justify": "Zarovnať do bloku",
+      "fontColor": "Farba písma"
+    },
+    "json": {
+      "formatJSON": "Formát JSON",
+      "formatJSONSuccess": "Formátovanie JSON prebehlo úspešne",
+      "invalidJSON": "Neplatný JSON: {message}"
+    }
   },
   "player": {
     "loop": "Slučka",
@@ -823,6 +970,11 @@
     "audio": "Audio",
     "archive": "Archív",
     "document": "Dokument",
+    "text": "Text",
+    "ebook": "E-kniha",
+    "font": "Písmo",
+    "model3d": "3D model",
+    "brokenLink": "Nefunkčný odkaz",
     "binary": "Binárne",
     "other": "Iné"
   },
@@ -851,7 +1003,6 @@
       "browseFullLibrary": "Prehľadávať celú knižnicu ikon"
     },
     "toolNotFound": "Nástroj nebol nájdený",
-    "backToTools": "Späť na Nástroje",
     "fileWatcher": {
       "name": "Sledovanie súborov",
       "description": "Sledovanie súborov v reálnom čase s monitorovaním latencie",
@@ -869,7 +1020,8 @@
       "termTooShort": "Každý hľadaný výraz musí mať aspoň {minSearchLength} znakov.",
       "resultsTitle": "Výsledky vyhľadávania",
       "invalidSources": "Zapnite aspoň jeden zdroj.",
-      "noResults": "Žiadne zodpovedajúce súbory alebo priečinky."
+      "noResults": "Žiadne zodpovedajúce súbory alebo priečinky.",
+      "resultLimit": "Maximálny počet výsledkov vyhľadávania"
     },
     "activityViewer": {
       "name": "Prehliadač aktivít",
@@ -932,8 +1084,13 @@
       "webSessionNamed": "Webová relácia ({name})",
       "scopeAccess": "Aktivita prístupu",
       "eventAccessCreate": "Prístup k vytváraniu",
-      "eventAccessDelete": "Prístup, vymazať"
-    }
+      "eventAccessDelete": "Prístup, vymazať",
+      "eventFileModify": "Úprava súboru"
+    },
+    "toolAccessDefaults": "Predvolené nastavenia prístupu k nástrojom",
+    "toolAccessDefaultsDescription": "Nastavte, ku ktorým nástrojom budú mať noví používatelia štandardne prístup",
+    "toolAccessDefaultsHelp": "Aktivujte nástroje pre nových používateľov a podľa potreby nastavte obmedzenie prístupu tak, aby používatelia bez administrátorských oprávnení nemohli tieto nastavenia meniť.",
+    "accessDenied": "K tomuto nástroju nemáte prístup."
   },
   "messages": {
     "pathNotFound": "Cesta neexistuje v súborovom systéme",
@@ -1035,5 +1192,25 @@
     "days": "Dni{suffix}",
     "months": "Mesiace{suffix}",
     "timeUnit": "Časová jednotka"
+  },
+  "quotas": {
+    "title": "Kvóta úložného priestoru",
+    "openDescription": "Otvorte dialógové okno s kvótou úložného priestoru pre tento priečinok.",
+    "folderDescription": "Obmedziť priestor na ukladanie pre tento priečinok.",
+    "shareLimit": "Obmedziť úložný priestor prostredníctvom tohto zdieľaného priečinka",
+    "shareLimitDescription": "Počíta nahrania prostredníctvom tohto odkazu. Týka sa to aj kvóty majiteľa.",
+    "scopeLimit": "Limit úložného priestoru pre tento zdroj",
+    "scopeLimitDescription": "Kapacita úložiska pre úlohu tohto používateľa v tomto zdroji.",
+    "indexingDisabledMeterHint": "Indexovanie je v tomto zdroji vypnuté. K dispozícii je len sledovanie využitia.",
+    "meterIndexHint": "Využíva celkovú veľkosť indexovaných súborov v tomto priečinku. Zahrňuje aj zmeny vykonané mimo programu FileBrowser pri aktualizácii indexu.",
+    "meterAccountedHint": "Počíta sa len nahrávanie, ukladanie a mazanie vykonané prostredníctvom FileBrowseru.",
+    "meterIndexScope": "Indexovaná veľkosť",
+    "meterAccounted": "Sledovanie využitia",
+    "usageCounting": "Počítať počet použití podľa",
+    "usageSyncPending": "Údaje o využívaní sa stále synchronizujú s indexom.",
+    "accountedFallback": "Indexovaná veľkosť ešte nie je pripravená; dovtedy, kým nebude index k dispozícii, sa bude sledovať využitie.",
+    "errors": {
+      "exceeded": "Prekročený úložný limit"
+    }
   }
 }

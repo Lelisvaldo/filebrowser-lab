@@ -35,6 +35,8 @@ func TestApplyUserDefaults_copiesUserDefaultsOntoUser(t *testing.T) {
 				SingleClick:             true,
 				HideFileExt:             "",
 				ShowCopyPath:            false,
+				ShowTypeColumn:          true,
+				ShowCreationDateColumn:  true,
 				DeleteAfterArchive:      false,
 				ViewMode:                "list",
 				GallerySize:             7,
@@ -52,7 +54,6 @@ func TestApplyUserDefaults_copiesUserDefaultsOntoUser(t *testing.T) {
 				Models:             boolPtr(false),
 			},
 			FileViewer: UserDefaultsFileViewer{
-				EditorQuickSave:         true,
 				AutoplayMedia:           boolPtr(false),
 				DisableViewingExt:       ".bat",
 				DisableOnlyOfficeExt:    ".x",
@@ -107,7 +108,6 @@ func TestApplyUserDefaults_copiesUserDefaultsOntoUser(t *testing.T) {
 				Realtime: true,
 			},
 			NonAdminEditable: users.NonAdminEditable{
-				EditorQuickSave:            true,
 				HideSidebarFileActions:     true,
 				DisableQuickToggles:        true,
 				DisableSearchOptions:       true,
@@ -129,6 +129,8 @@ func TestApplyUserDefaults_copiesUserDefaultsOntoUser(t *testing.T) {
 				DisableOnlyOfficeExt:       ".x",
 				CustomTheme:                "Night",
 				ShowSelectMultiple:         true,
+				ShowTypeColumn:             true,
+				ShowCreationDateColumn:     true,
 				DebugOffice:                true,
 				DeleteWithoutConfirming:    true,
 				DeleteAfterArchive:         false,

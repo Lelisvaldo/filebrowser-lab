@@ -13,6 +13,7 @@
       <!-- Clear queue button -->
       <button
         v-if="queueCount > 1"
+        type="button"
         class="clear-queue-btn"
         @click="clearQueue"
         :title="$t('player.clearQueue')"
@@ -205,6 +206,7 @@ export default {
           type: item.type,
           source: item.source,
           modified: item.modified,
+          created: item.created,
           size: item.size,
           hasPreview: item.hasPreview,
           thumbnailUrl: this.getThumbnailUrl(item),
@@ -238,46 +240,44 @@ export default {
     }
   },
   watch: {
-    currentQueueIndex(newIndex, oldIndex) {
+    async currentQueueIndex(newIndex, oldIndex) {
       // Auto-scroll when current item changes
-      if (this.isPromptVisible && newIndex !== oldIndex) {
-        this.$nextTick(() => {
-          this.scrollToCurrentItem();
-        });
-      }
-      if (this.embedded && newIndex !== oldIndex) {
-        this.$nextTick(() => this.scrollToCurrentItem());
+      if ((this.isPromptVisible || this.embedded) && newIndex !== oldIndex) {
+        await this.$nextTick();
+        await this.scrollToCurrentItem();
       }
     },
     isPromptVisible: {
-      handler(newVal) {
+      async handler(newVal) {
         if (!this.embedded && newVal) {
-          this.$nextTick(() => {
-            setTimeout(() => {
-              this.scrollToCurrentItem();
-            }, 50);
-          });
+          await this.$nextTick();
+          setTimeout(() => {
+            void this.scrollToCurrentItem();
+          }, 50);
         }
       },
       immediate: true
     },
-    playbackMode(newMode, oldMode) {
+    async playbackMode(newMode, oldMode) {
       if (newMode !== oldMode && (this.isPromptVisible || this.embedded)) {
-        this.$nextTick(() => this.scrollToCurrentItem());
+        await this.$nextTick();
+        await this.scrollToCurrentItem();
       }
     },
     queueCount() {
       this.updatePromptTitle();
     },
-    itemLayout() {
+    async itemLayout() {
       if (this.isPromptVisible || this.embedded) {
-        this.$nextTick(() => this.scrollToCurrentItem());
+        await this.$nextTick();
+        await this.scrollToCurrentItem();
       }
     },
   },
-  mounted() {
-    this.$nextTick(() => this.scrollToCurrentItem());
+  async mounted() {
     this.updatePromptTitle();
+    await this.$nextTick();
+    await this.scrollToCurrentItem();
   },
   methods: {
     getThumbnailUrl(item) {
@@ -345,16 +345,15 @@ export default {
     triggerNavigation(item) {
       url.goToItem(item.source || state.req.source, item.path, undefined, false, getters.isShare());
     },
-    scrollToCurrentItem() {
+    async scrollToCurrentItem() {
       if (this.queueCount === 0) return;
-      this.$nextTick(() => {
-        const list = this.$refs.QueueList;
-        if (!list) return;
-        const currentItem = list.querySelector('.queue-item.current');
-        if (!currentItem) return;
+      await this.$nextTick();
+      const list = this.$refs.QueueList;
+      if (!list) return;
+      const currentItem = list.querySelector('.queue-item.current');
+      if (!currentItem) return;
 
-        this.centerCurrentItem(list, currentItem);
-      });
+      this.centerCurrentItem(list, currentItem);
     },
     centerCurrentItem(list, item) {
       const listRect = list.getBoundingClientRect();
@@ -389,7 +388,7 @@ export default {
 .queue-count-badge {
   background: var(--primaryColor);
   color: white;
-  border-radius: 12px;
+  border-radius: var(--borderRadius);
   padding: 2px 8px;
   font-size: 0.8rem;
   font-weight: 600;
@@ -418,7 +417,7 @@ export default {
   justify-content: space-between;
   align-items: center;
   padding-bottom: 0.4rem;
-  border-bottom: 1px solid var(--borderColor);
+  border-bottom: 1px solid var(--divider);
   margin-bottom: 0.12rem;
   flex-shrink: 0;
 }
@@ -442,7 +441,7 @@ export default {
   margin-left: 0.5rem;
   background: var(--surfaceSecondary);
   padding: 0.1rem 0.6rem;
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   font-size: 0.85rem;
   color: var(--textSecondary);
 }
@@ -458,7 +457,7 @@ export default {
   color: var(--textSecondary);
   cursor: pointer;
   padding: 0.25rem 0.5rem;
-  border-radius: 0.5rem;
+  border-radius: var(--borderRadius);
   transition: background 0.2s, color 0.2s;
   display: flex;
   align-items: center;
@@ -466,7 +465,7 @@ export default {
 }
 
 .clear-queue-btn:hover {
-  background: var(--surfaceSecondary);
+  background: var(--hoverOverlay);
   color: var(--dangerColor, #e74c3c);
 }
 
@@ -484,7 +483,7 @@ export default {
 .queue-list {
   overflow-y: auto;
   min-height: 0;
-  border-radius: 12px;
+  border-radius: var(--borderRadius);
   padding: 0;
 }
 
@@ -496,16 +495,21 @@ export default {
   cursor: pointer;
   transition: background-color 0.2s ease;
   gap: 0.5rem;
-  border-radius: 12px;
+  border-radius: var(--borderRadius);
 }
 
 .queue-item:hover {
-  background: var(--surfaceSecondary);
+  background: var(--hoverOverlay);
 }
 
 .queue-item.current {
   background: var(--primaryColor);
   color: white;
+}
+
+.mode-btn i,
+.repeat-one-btn i {
+  font-size: 1.5rem;
 }
 
 .queue-item.current .queue-item-icon i,
@@ -527,6 +531,7 @@ export default {
 .queue-item-icon :deep(.image-preview) {
   width: 100%;
   height: 100%;
+
   --icon-font-size: 1.8em;
 }
 
@@ -579,14 +584,14 @@ export default {
   text-transform: uppercase;
   background: var(--surfaceSecondary);
   padding: 0.1em 0.6em;
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   opacity: 0.7;
   font-weight: 600;
   letter-spacing: 0.02em;
 }
 
 .queue-item.current .file-type-badge {
-  background: rgba(255,255,255,0.2);
+  background: rgb(255 255 255 / 20%);
   color: white;
   opacity: 1;
 }
@@ -684,11 +689,6 @@ export default {
   transform: scale(1.02);
 }
 
-.mode-btn i,
-.repeat-one-btn i {
-  font-size: 1.5rem;
-}
-
 .repeat-one-btn {
   border-radius: 2em;
   color: var(--textSecondary);
@@ -715,7 +715,7 @@ export default {
   width: 100%;
   height: 100%;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.40);
+  background: rgb(0 0 0 / 40%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -729,7 +729,12 @@ export default {
   width: 3px;
   border-radius: 2px;
   background: #fff;
-  box-shadow: 0 0 4px rgba(0,0,0,0.3);
+  box-shadow: 0 0 4px rgb(0 0 0 / 30%);
+}
+
+.wave-indicator.paused span {
+  animation: none;
+  height: 3px;
 }
 
 /* 5 bars with different animations */
@@ -739,11 +744,6 @@ export default {
 .wave-indicator:not(.paused) span:nth-child(4) { animation: wave1 2.3s ease-in-out infinite alternate; }
 .wave-indicator:not(.paused) span:nth-child(5) { animation: wave2 1.6s ease-in-out infinite alternate; }
 
-.wave-indicator.paused span {
-  animation: none;
-  height: 3px;
-}
-
 @keyframes wave1 {
   0%   { height: 3px; }
   25%  { height: 12px; }
@@ -751,6 +751,7 @@ export default {
   75%  { height: 14px; }
   100% { height: 7px; }
 }
+
 @keyframes wave2 {
   0%   { height: 8px; }
   30%  { height: 3px; }
@@ -758,6 +759,7 @@ export default {
   90%  { height: 5px; }
   100% { height: 10px; }
 }
+
 @keyframes wave3 {
   0%   { height: 6px; }
   20%  { height: 14px; }

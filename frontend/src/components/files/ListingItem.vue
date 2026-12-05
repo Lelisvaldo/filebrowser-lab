@@ -57,15 +57,17 @@
     <div class="text">
       <!-- For list/compact pin inside .name (inline), or if inlinePin is true (like on FileList) -->
       <p v-if="isListMode || inlinePin" class="name">
-        <span>{{ displayName }}</span>
+        <span :title="nameTitle">{{ displayName }}</span>
         <i v-if="isPinned" class="material-symbols pinned-indicator">push_pin</i>
       </p>
       <!-- For other views pin is separate -->
       <p v-else class="name">
-        <span>{{ displayName }}</span>
+        <span :title="nameTitle">{{ displayName }}</span>
       </p>
       <p class="size" :data-order="humanSize">{{ humanSize }}</p>
-      <p class="modified"><time :datetime="modified">{{ formattedTime }}</time></p>
+      <p class="modified" :title="modifiedTitle"><time :datetime="modified">{{ formattedTime }}</time></p>
+      <p v-if="showKindColumn" class="kind">{{ kindLabel }}</p>
+      <p v-if="showCreatedColumn" class="created" :title="createdTitle">{{ formattedCreatedTime }}</p>
       <p v-if="hasDuration" class="duration">{{ formattedDuration }}</p>
     </div>
     <div v-if="isPinned && !isListMode && !inlinePin" class="pin-icon-wrapper">
@@ -119,6 +121,7 @@
         :filename="name"
         :hasPreview="hasPreview"
         :modified="modified"
+        :created="created"
         :path="path"
         :source="source"
         :size="size"
@@ -136,14 +139,16 @@
 
     <div class="text">
       <p v-if="isListMode || inlinePin" class="name">
-        <span>{{ displayName }}</span>
+        <span :title="nameTitle">{{ displayName }}</span>
         <i v-if="isPinned" class="material-symbols pinned-indicator">push_pin</i>
       </p>
       <p v-else class="name">
-        <span>{{ displayName }}</span>
+        <span :title="nameTitle">{{ displayName }}</span>
       </p>
       <p class="size" :data-order="humanSize">{{ humanSize }}</p>
-      <p class="modified"><time :datetime="modified">{{ formattedTime }}</time></p>
+      <p class="modified" :title="modifiedTitle"><time :datetime="modified">{{ formattedTime }}</time></p>
+      <p v-if="showKindColumn" class="kind">{{ kindLabel }}</p>
+      <p v-if="showCreatedColumn" class="created" :title="createdTitle">{{ formattedCreatedTime }}</p>
       <p v-if="hasDuration" class="duration">{{ formattedDuration }}</p>
     </div>
     <div v-if="isPinned && !isListMode && !inlinePin" class="pin-icon-wrapper">
@@ -156,14 +161,17 @@
 import { globalVars } from "@/utils/constants";
 import downloadFiles from "@/utils/download";
 import { getHumanReadableFilesize } from "@/utils/filesizes";
+import { getKindKey } from "@/utils/mimetype";
 import { formatDuration } from "@/utils/files.js";
 import { getObjectProperty } from '@/utils/object.js';
 import { resourcesApi } from "@/api";
 import { checkConflict } from "@/utils/upload";
 import { state, getters, mutations } from "@/store"; // Import your custom store
 import { url } from "@/utils";
+import { formatTimestamp, fromNow } from "@/utils/moment";
 import { notify } from "@/notify";
 import { goToItemNotificationButton } from "@/utils/notificationActions";
+import { notifyMoveCopyFailure } from "@/utils/appNotifications";
 import Icon from "@/components/files/Icon.vue";
 
 export default {
@@ -192,6 +200,7 @@ export default {
     type: String,
     size: Number,
     modified: String,
+    created: String,
     index: [Number, String],
     readOnly: Boolean,
     path: String,
@@ -247,6 +256,20 @@ export default {
       // If displayFullPath is true, show the full path, otherwise just the name
       return this.displayFullPath ? this.path : this.name;
     },
+    nameTitle() {
+      return this.displayName;
+    },
+    modifiedTitle() {
+      return state.user?.dateFormat
+        ? fromNow(this.modified, state.user?.locale)
+        : formatTimestamp(this.modified, state.user?.locale, { seconds: false });
+    },
+    createdTitle() {
+      if (!this.created) return "";
+      return state.user?.dateFormat
+        ? fromNow(this.created, state.user?.locale)
+        : formatTimestamp(this.created, state.user?.locale, { seconds: false });
+    },
     galleryView() {
       return getters.viewMode() === "gallery";
     },
@@ -288,7 +311,9 @@ export default {
         // If parent provides isSelectedProp, use it; otherwise use local state
         return this.isSelectedProp !== null ? this.isSelectedProp : this.localSelected;
       }
-      return state.selected.indexOf(this.index) !== -1;
+      return state.selected.some((entry) =>
+        typeof entry === "number" ? entry === this.index : entry?.heldSelected?.includes(this.index)
+      );
     },
     isDraggable() {
       return (
@@ -357,15 +382,53 @@ export default {
     formattedTime() {
       return getters.getTime(this.modified);
     },
+    formattedCreatedTime() {
+      if (!this.created) return "";
+      return getters.getTime(this.created);
+    },
+    kindLabel() {
+      switch (getKindKey(this.type)) {
+        case "directory":
+          return this.$t("general.folder");
+        case "archive":
+          return this.$t("fileTypes.archive");
+        case "audio":
+          return this.$t("fileTypes.audio");
+        case "document":
+          return this.$t("fileTypes.document");
+        case "ebook":
+          return this.$t("fileTypes.ebook");
+        case "font":
+          return this.$t("fileTypes.font");
+        case "image":
+          return this.$t("fileTypes.image");
+        case "text":
+          return this.$t("fileTypes.text");
+        case "video":
+          return this.$t("fileTypes.video");
+        case "3d-model":
+          return this.$t("fileTypes.model3d");
+        case "invalid_link":
+          return this.$t("fileTypes.brokenLink");
+        default:
+          return this.$t("fileTypes.other");
+      }
+    },
     formattedDuration() {
       return formatDuration(this.metadata?.duration);
+    },
+    showKindColumn() {
+      return this.isListMode && !this.showLimitedOptions && state.user?.showTypeColumn;
+    },
+    showCreatedColumn() {
+      return this.isListMode && !this.showLimitedOptions && state.user?.showCreationDateColumn;
     },
     isListMode() {
       const mode = getters.viewMode();
       return mode === 'list' || mode === 'compact';
     },
   },
-  mounted() {
+  async mounted() {
     // Note: dragend listener moved to parent ListingView for better performance
     if (!this.hasPreview) return;
 
@@ -375,11 +438,10 @@ export default {
       threshold: 0,
     });
 
-    this.$nextTick(() => {
-      if (this.$el && this.$el instanceof Element) {
-        this.observer.observe(this.$el);
-      }
-    });
+    await this.$nextTick();
+    if (this.$el && this.$el instanceof Element) {
+      this.observer?.observe(this.$el);
+    }
   },
   beforeUnmount() {
     // Clean up observer
@@ -457,14 +519,20 @@ export default {
           type: this.type,
           size: this.size,
           modified: this.modified,
+          created: this.created,
+          hasPreview: this.hasPreview,
+          metadata: this.metadata,
+          hasDuration: this.hasDuration,
+          hash: this.hash,
+          pinned: this.pinned,
           path: this.path,
           url: this.path,
           index: this.index,
+          heldSelected: state.selected.filter((entry) => typeof entry === "number"), // keeps the main listing highlighted while this item owns state.selected
         };
         mutations.resetSelected();
         mutations.addSelected(selectedItem);
       }
-      
       if (this.disableContextMenu) {
         return;
       }
@@ -640,9 +708,8 @@ export default {
           mutations.closeTopPrompt();
           mutations.setReload(true);
         } catch (error) {
-          // Close the prompt and let error handling continue
           mutations.closeTopPrompt();
-          throw error;
+          notifyMoveCopyFailure(error);
         }
       };
 
@@ -660,13 +727,21 @@ export default {
 
             event.preventDefault();
             mutations.closeTopPrompt();
-            await action(overwrite, rename);
+            try {
+              await action(overwrite, rename);
+            } catch (error) {
+              notifyMoveCopyFailure(error);
+            }
           },
         });
         return;
       }
 
-      await action(false, false);
+      try {
+        await action(false, false);
+      } catch (error) {
+        notifyMoveCopyFailure(error);
+      }
     },
     /** @param {TouchEvent} event */
     addSelected(event) {
@@ -815,16 +890,14 @@ export default {
 
       // Check if state.req.items exists and has the item at this index
       // This prevents errors when ListingItem is used outside of the main file listing (e.g., duplicate finder)
-      let previousHistoryItem = null;
       const currentItem = getObjectProperty(state.req.items, this.index);
       if (currentItem) {
-        previousHistoryItem = {
-          name: currentItem.name,
+        state.pendingHighlight = {
+          path: `${state.req.path.replace(/\/+$/, "")}/${currentItem.name}`,
           source: state.req.source,
-          path: state.req.path,
         };
       }
-      url.goToItem(this.source, this.path, previousHistoryItem, false, getters.isShare());
+      url.goToItem(this.source, this.path, null, false, getters.isShare());
     },
   },
 };
@@ -833,7 +906,7 @@ export default {
 <style>
 .download-icon {
   cursor: pointer;
-  color: var(--secondaryColor);
+  color: var(--surfaceSecondary);
 }
 
 .icon-download {

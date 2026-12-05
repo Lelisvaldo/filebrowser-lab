@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/share"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/users"
-	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
 	"github.com/gtsteffaniak/go-logger/logger"
 )
 
@@ -105,9 +105,18 @@ func CreateShare(link *share.Share) error {
 		return fmt.Errorf("share with hash %s already exists", link.Hash)
 	}
 
+	if link.QuotaLimitBytes > 0 {
+		if err := EnsureShareQuotaCounter(link.Hash); err != nil {
+			return err
+		}
+	}
+
 	// 2. Write to database
 	err := sqlDb.SaveShare(link)
 	if err != nil {
+		if link.QuotaLimitBytes > 0 {
+			_ = DeleteShareQuotaCounter(link.Hash)
+		}
 		return err
 	}
 
@@ -181,6 +190,24 @@ func DeleteShare(hash string) error {
 	// 2. Delete from database
 	err := sqlDb.DeleteShare(hash)
 	if err != nil {
+		return err
+	}
+
+	if err := DeleteShareQuotaCounter(hash); err != nil {
+		if saveErr := sqlDb.SaveShare(link); saveErr != nil {
+			return fmt.Errorf("delete share quota counter failed and rollback failed: %v (rollback: %v)", err, saveErr)
+		}
+		if restoreErr := EnsureShareQuotaCounter(hash); restoreErr != nil {
+			return fmt.Errorf("delete share quota counter failed and counter restore failed: %v (restore: %v)", err, restoreErr)
+		}
+		sourceName := link.GetSourceName()
+		indexPath := link.Path
+		if indexPath == "" {
+			indexPath = "/"
+		}
+		if rebuildErr := RebuildShareQuotaUsage(hash, sourceName, indexPath); rebuildErr != nil {
+			logger.Warningf("rebuild share quota usage after delete rollback failed: %v", rebuildErr)
+		}
 		return err
 	}
 
@@ -312,20 +339,28 @@ func UpdateSharesForMovedResource(oldSource, oldPath, newSource, newPath string)
 	sharesMux.Lock()
 	defer sharesMux.Unlock()
 
+	oldPath = utils.AddTrailingSlashIfNotExists(oldPath)
+	newPath = utils.AddTrailingSlashIfNotExists(newPath)
+
 	var updatedHashes []string
 	for _, l := range sharesByHash {
 		if l == nil || l.SourcePath != oldSource {
 			continue
 		}
-		rewrittenPath, matches := utils.RewritePathPrefix(l.Path, oldPath, newPath)
-		if !matches {
+		norm := utils.AddTrailingSlashIfNotExists(l.Path)
+		if !strings.HasPrefix(norm, oldPath) {
 			continue
 		}
 
 		removeShareFromPathIndexLocked(l.SourcePath, l.Path, l.Hash)
 
+		shareWasDir := strings.HasSuffix(l.Path, "/")
 		l.SourcePath = newSource
-		l.Path = rewrittenPath
+		suffix := strings.TrimPrefix(norm, oldPath)
+		l.Path = strings.TrimSuffix(newPath+suffix, "/")
+		if shareWasDir {
+			l.Path = utils.AddTrailingSlashIfNotExists(l.Path)
+		}
 
 		if err := sqlDb.SaveShare(l); err != nil {
 			logger.Error("failed to save updated share after resource move", "hash", l.Hash, "error", err)
@@ -380,7 +415,25 @@ func PrepSharesForFrontend(viewer *users.User, r *http.Request, publicHost, publ
 		}
 		return u.Username
 	}
-	return share.PrepForFrontend(viewer, r, publicHost, publicScheme, ownerLookup, links...)
+	out := share.PrepForFrontend(viewer, r, publicHost, publicScheme, ownerLookup, links...)
+	enrichShareQuotaFields(out)
+	return out
+}
+
+func enrichShareQuotaFields(out []*share.ShareFrontend) {
+	for _, s := range out {
+		if s == nil || s.QuotaLimitBytes <= 0 {
+			continue
+		}
+		used, reserved := GetShareQuotaUsage(s.Hash)
+		s.QuotaUsedBytes = used
+		s.QuotaReservedBytes = reserved
+		avail := s.QuotaLimitBytes - used - reserved
+		if avail < 0 {
+			avail = 0
+		}
+		s.QuotaAvailableBytes = avail
+	}
 }
 
 // PrepShareValuesForFrontend builds API-safe ShareFrontend copies from immutable share values.

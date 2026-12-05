@@ -50,6 +50,14 @@ type UserDefaults struct {
 }
 
 type Auth struct {
+	Methods LoginMethods ` + "`json:\"methods\"`" + `
+}
+
+type LoginMethods struct {
+	PasswordAuth PasswordAuthConfig ` + "`json:\"password\"`" + `
+}
+
+type PasswordAuthConfig struct {
 	AdminUsername string ` + "`json:\"adminUsername\"`" + `
 }
 `
@@ -65,7 +73,11 @@ type Auth struct {
 			},
 		},
 		Auth: Auth{
-			AdminUsername: "admin",
+			Methods: LoginMethods{
+				PasswordAuth: PasswordAuthConfig{
+					AdminUsername: "admin",
+				},
+			},
 		},
 	}
 
@@ -294,9 +306,13 @@ func TestGenerateConfigYaml_IntegrationTest(t *testing.T) {
 			},
 		},
 		Auth: Auth{
-			Key:           "secret123", // This is secret
-			AdminUsername: "admin",     // This is secret
-			AdminPassword: "password",  // This is secret
+			Key: "secret123", // This is secret
+			Methods: LoginMethods{
+				PasswordAuth: PasswordAuthConfig{
+					AdminUsername: "admin",    // This is secret
+					AdminPassword: "password", // This is secret
+				},
+			},
 		},
 	}
 
@@ -356,6 +372,12 @@ func TestGenerateConfigYaml_IntegrationTest(t *testing.T) {
 				}
 				if strings.Contains(yamlOutput, "secret123") {
 					t.Error("Secret values should not appear in output")
+				}
+				if strings.Contains(yamlOutput, "adminPassword: \"password\"") || strings.Contains(yamlOutput, "adminPassword: password") {
+					t.Error("adminPassword value should not appear in output")
+				}
+				if strings.Contains(yamlOutput, "adminUsername: \"admin\"") || strings.Contains(yamlOutput, "adminUsername: admin") {
+					t.Error("adminUsername value should not appear in output")
 				}
 			}
 
@@ -422,7 +444,6 @@ func TestGenerateConfigYaml_IntegrationTest(t *testing.T) {
 				}
 			}
 
-			t.Logf("Generated YAML for %s:\n%s", tt.name, yamlOutput)
 		})
 	}
 }
@@ -513,31 +534,5 @@ func TestGenerateConfigYaml_OmitsEmptyRulesWhenFiltered(t *testing.T) {
 	}
 	if strings.Contains(out, "rules:") {
 		t.Fatalf("expected empty rules to be omitted from filtered YAML, got:\n%s", out)
-	}
-}
-
-func TestGenerateSetupConfigYaml_IncludesSecretValues(t *testing.T) {
-	cfg := SetDefaults(false)
-	cfg.Server.Sources = []*Source{{Path: "./"}}
-	cfg.Auth.AdminUsername = "setup-admin"
-	cfg.Auth.AdminPassword = "setup-pass"
-
-	out, err := GenerateConfigYaml(&cfg, true, false, false, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if strings.Contains(out, "**hidden**") {
-		t.Fatalf("expected setup YAML to include secret values, got:\n%s", out)
-	}
-	if !strings.Contains(out, "setup-admin") || !strings.Contains(out, "setup-pass") {
-		t.Fatalf("expected admin credentials in setup YAML, got:\n%s", out)
-	}
-
-	hidden, err := GenerateConfigYaml(&cfg, true, false, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(hidden, "**hidden**") {
-		t.Fatal("expected secrets to be redacted in default config YAML export")
 	}
 }

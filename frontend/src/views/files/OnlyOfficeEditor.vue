@@ -5,24 +5,36 @@
   <div v-else>
     <p>{{ $t("general.loading", { suffix: "..." }) }}</p>
   </div>
-  <div @click="close" class="floating-close button" :class="{ 'float-in': floatIn }">
-    <i class="material-symbols">close</i>
-  </div>
+  <FloatingActionButton
+    icon="close"
+    icon-size="1em"
+    size="small"
+    position="top-center"
+    :slide-in="floatIn"
+    :offset="{ top: '6px' }"
+    interactive-zone
+    :auto-hide="false"
+    :label="$t('general.close', { suffix: '' })"
+    @click="close"
+  />
 </template>
 
 <script>
 import { DocumentEditor } from "@onlyoffice/document-editor-vue";
 import { globalVars } from "@/utils/constants";
-import router from "@/router";
+import { router } from "@/router";
 import { state, mutations, getters } from "@/store";
 import { removeLastDir } from "@/utils/url";
 import { officeApi } from "@/api";
 import { toStandardLocale } from "@/i18n";
+import FloatingActionButton from "@/components/settings/FloatingActionButton.vue";
 
 export default {
   name: "onlyOfficeEditor",
+  inheritAttrs: false,
   components: {
     DocumentEditor,
+    FloatingActionButton,
   },
   data() {
     return {
@@ -79,18 +91,20 @@ export default {
   beforeUnmount() {
     if (window.DocsAPI) delete window.DocsAPI;
     const iframes = document.querySelectorAll('iframe');
-    iframes.forEach(iframe => {
+    for (const iframe of iframes) {
       if (iframe.src.includes('onlyoffice')) {
         iframe.remove();
       }
-    });
+    }
   },
   methods: {
     close() {
+      const { path, source } = state.req;
       mutations.replaceRequest({});
-      const uri = `${removeLastDir(state.route.path)}/`;
-      const filename = this.path.split('/').pop() || "";
-      void router.push({ path: uri, hash: `#${filename}` });
+      if (path) {
+        state.pendingHighlight = { path, source };
+      }
+      void router.push({ path: `${removeLastDir(state.route.path)}/` });
     },
 
     showDebugPrompt() {
@@ -112,25 +126,3 @@ export default {
   },
 };
 </script>
-
-<style >
-.floating-close {
-  position: fixed;
-  left: 50%;
-  transform: translate(-50%, -5em);
-  transition: transform 0.4s ease;
-  background: var(--surfaceSecondary);
-  font-size: .5em;
-  top: 0;
-}
-
-.float-in {
-  transform: translate(-50%, 2.75em);
-}
-
-.floating-close i {
-  font-size: 2em;
-  padding-right: 1em;
-  padding-left: 1em;
-}
-</style>

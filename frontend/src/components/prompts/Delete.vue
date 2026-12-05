@@ -84,6 +84,10 @@ export default {
     LoadingSpinner,
   },
   props: {
+    promptId: {
+      type: [String, Number],
+      default: null,
+    },
     items: {
       type: Array,
       default: null, // If not provided, will compute from state
@@ -126,6 +130,7 @@ export default {
           type: item.type,
           size: item.size,
           modified: item.modified,
+          created: item.created,
           previewUrl: previewUrl,
           hasPreview: item.hasPreview,
         });
@@ -138,6 +143,7 @@ export default {
           type: item.type,
           size: item.size,
           modified: item.modified,
+          created: item.created,
           previewUrl: previewUrl,
           hasPreview: item.hasPreview,
         });
@@ -151,6 +157,7 @@ export default {
             type: item.type,
             size: item.size,
             modified: item.modified,
+            created: item.created,
             previewUrl: previewUrl,
             hasPreview: item.hasPreview,
           });
@@ -277,7 +284,7 @@ export default {
           if (!this.items) {
             mutations.resetSelected();
           }
-          
+
           // If we delete a item while in a preview
           if (getters.isPreviewView() && this.itemsToDelete.length === 1) {
             const deletedItem = this.itemsToDelete[0];
@@ -397,7 +404,7 @@ export default {
 .error-banner {
   margin-top: 0.5rem;
   padding: 0.5rem;
-  background: var(--errorBackground, rgba(244, 67, 54, 0.1));
+  background: var(--errorBackground, rgb(244 67 54 / 10%));
   color: var(--errorColor, #f44336);
   border-radius: 4px;
   font-size: 0.875rem;

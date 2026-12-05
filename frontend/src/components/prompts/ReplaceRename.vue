@@ -58,6 +58,12 @@ import { getters, state } from "@/store";
 
 export default {
   name: "replace-rename",
+  props: {
+    promptId: {
+      type: [String, Number],
+      default: null,
+    },
+  },
   computed: {
     currentPrompt() {
       return getters.currentPrompt();
@@ -72,7 +78,8 @@ export default {
       return this.currentPrompt.props?.isSameFile === true;
     },
     canReplace() {
-      const canModify = !!getters.sourcePermissions().modify;
+      // Replacing changes the destination, which for copy/move is not the source being browsed
+      const canModify = !!getters.sourcePermissions(this.currentPrompt.props?.destSource).modify;
       if (getters.isShare()) {
         return canModify && !!state.shareInfo?.allowReplacements;
       }

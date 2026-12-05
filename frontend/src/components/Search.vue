@@ -1,5 +1,5 @@
 <template>
-  <div v-if="active" id="search" :class="{ active, ongoing, 'dark-mode': isDarkMode }" @click="clearContext">
+  <div v-if="active" id="search" :class="{ active, ongoing, 'prompt-open': promptOpen, halloween: eventTheme === 'halloween' }" @click="clearContext">
     <!-- Search input section -->
     <div class="search-input-container">
       <!-- Close button visible when search is active -->
@@ -13,6 +13,10 @@
       <input id="search-input" type="text"
         @keyup.exact="keyup" @input="submit" ref="input" :autofocus="active" v-model.trim="value"
         aria-label="search input" :placeholder="$t('general.search', { suffix: '...' })" />
+      <div v-if="eventTheme === 'halloween'" class="halloween-eyes" aria-hidden="true">
+        <div class="eye"><div class="pupil"></div></div>
+        <div class="eye right"><div class="pupil"></div></div>
+      </div>
     </div>
     <div v-show="active" id="results" ref="result">
       <div class="inputWrapper">
@@ -115,7 +119,7 @@
         <!-- List of search results -->
         <ul v-show="results.length > 0">
           <li v-for="(s, k) in results" :key="k" class="search-entry clickable"
-            :class="{ active: activeStates[k], 'large-icons': showPreviewImages, 'small-icons': !showPreviewImages }" :aria-label="baseName(s.path)">
+            :class="{ 'zebra-row': k % 2 === 1, active: activeStates[k], 'current-item': itemState[k], 'large-icons': showPreviewImages, 'small-icons': !showPreviewImages }" :aria-label="baseName(s.path)">
             <a :href="getItemUrl(s)" @contextmenu="addSelected($event, s)">
               <Icon :mimetype="s.type" :filename="baseName(s.path)" :path="s.path"
                 :hasPreview="showPreviewImages && (s.hasPreview || false)"
@@ -149,7 +153,7 @@ import LoadingSpinner from "@/components/LoadingSpinner.vue";
 import SettingsItem from "@/components/settings/SettingsItem.vue";
 import ExpandDropdown from "@/components/settings/ExpandDropdown.vue";
 import ToggleSwitch from "@/components/settings/ToggleSwitch.vue";
-import router from "@/router";
+import { router } from "@/router";
 import { getters, mutations, state } from "@/store";
 import { url } from "@/utils/";
 import { globalVars } from "@/utils/constants";
@@ -243,6 +247,11 @@ export default {
     active(isNowActive) {
       if (isNowActive) {
         this.resetSearchOnOpen();
+      }
+    },
+    hasPrompts(now, before) {
+      if (before && !now && state.isSearchActive) {
+        mutations.resetSelected();
       }
     },
   },
@@ -340,9 +349,6 @@ export default {
     active() {
       return state.isSearchActive;
     },
-    isDarkMode() {
-      return getters.isDarkMode();
-    },
     showBoxes() {
       return this.searchTypes === "";
     },
@@ -383,6 +389,15 @@ export default {
         return selectedPaths.has(fullPath);
       });
     },
+    hasPrompts() {
+      return state.prompts.length > 0;
+    },
+    promptOpen() {
+      return state.prompts.some((prompt) => prompt.name !== "ContextMenu" && prompt.name !== "OverflowMenu");
+    },
+    itemState() {
+      return this.hasPrompts ? this.activeStates : this.results.map(() => false);
+    },
     sourceInfo() {
       return state.sources.info;
     },
@@ -410,7 +425,7 @@ export default {
       const result = url.extractSourceFromPath(decodeURIComponent(state.route.path), Object.keys(state.sources.info));
       if (this.selectedSource === "" || result.source === this.selectedSource) {
         return result.path;
-      } else {  
+      } else {
         return "/"; // if searching on non-current source, search the whole thing
       }
     },
@@ -559,7 +574,7 @@ export default {
             : `case:exact ${searchTypesFull}${this.value}`;
       }
       this.ongoing++;
-      
+
       // Determine which sources to search
       let sourcesToSearch;
       if (this.selectedSource === "__all__" || this.selectedSource === "") {
@@ -569,10 +584,10 @@ export default {
         // Search single source
         sourcesToSearch = [this.selectedSource || state.sources.current];
       }
-      
+
       // Only pass scope if searching a single source
       const scope = sourcesToSearch.length === 1 ? this.getContext : null;
-      
+
       this.results = await toolsApi.search(
         scope,
         sourcesToSearch,
@@ -614,7 +629,7 @@ export default {
         return "";
       }
     },
-    open() {
+    async open() {
       if (state.isSearchActive) return;
       if (getters.currentPromptName()) return;
 
@@ -623,16 +638,15 @@ export default {
       mutations.resetSelected();
       mutations.setSearch(true);
 
-      this.$nextTick(() => {
-        const input = this.$refs.input;
-        if (input) {
-          input.focus();
-        }
-        const resultList = document.getElementById("result-list");
-        if (resultList) {
-          resultList.classList.add("active");
-        }
-      });
+      await this.$nextTick();
+      const input = this.$refs.input;
+      if (input) {
+        input.focus();
+      }
+      const resultList = document.getElementById("result-list");
+      if (resultList) {
+        resultList.classList.add("active");
+      }
     },
     openInAdvancedSearch() {
       let sourcesToSearch;
@@ -718,6 +732,8 @@ export default {
         path: path,
         size: s.size,
         type: s.type,
+        modified: s.modified,
+        created: s.created,
         source: source,
       };
       mutations.resetSelected();
@@ -745,7 +761,7 @@ export default {
   padding: 0.5em 1em;
   background: var(--primaryColor);
   color: white;
-  word-wrap: break-word;
+  overflow-wrap: break-word;
   margin-bottom: 0 !important;
   box-sizing: border-box;
 }
@@ -857,7 +873,7 @@ export default {
 
 .searchContext.input {
   background-color: var(--primaryColor) !important;
-  border-radius: 0em !important;
+  border-radius: 0 !important;
   color: white;
   border: unset;
   width: 25%;
@@ -887,30 +903,38 @@ export default {
   margin: auto
 }
 
+#result-list {
+  scrollbar-width: none;
+  max-width: 95vw;
+  background-color: var(--background);
+  color: var(--textPrimary);
+}
+
 #results>#result-list {
   max-height: 80vh;
   width: 35em;
   overflow: scroll;
   padding-bottom: 1em;
-  -webkit-transition: width 0.3s ease 0s;
   transition: width 0.3s ease 0s;
-  background-color: unset;
 }
 
 #results {
-  -webkit-animation: SlideDown 0.5s forwards;
-  animation: SlideDown 0.5s forwards;
-  border-radius: 1em;
+  animation: slide-down 0.5s forwards;
+  border-radius: var(--borderRadius);
   border-top: none;
-  border-top-left-radius: 0px;
-  border-top-right-radius: 0px;
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
   border: var(--borderWidth) solid var(--surfaceSecondary);
-  box-shadow: 0px 2em 50px 10px rgba(0, 0, 0, 0.3);
+  box-shadow: 0 2em 50px 10px rgb(0 0 0 / 30%);
   background-color: var(--surfacePrimary);
   max-height: 80vh;
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.search-entry > a {
+  padding-left: 0.5em;
 }
 
 #search.active #results ul li a {
@@ -923,12 +947,11 @@ export default {
 }
 
 /* Animations */
-@keyframes SlideDown {
+@keyframes slide-down {
   0% {
     transform: translateY(-3em);
     opacity: 0;
   }
-
   100% {
     transform: translateY(0);
     opacity: 1;
@@ -943,15 +966,14 @@ export default {
   top: 0.5em;
   min-width: 35em;
   left: 50%;
-  -webkit-transform: translateX(-50%);
   transform: translateX(-50%);
 }
 
 .search-input-container {
-  background-color: rgba(100, 100, 100, 0.2);
+  background-color: rgb(100 100 100 / 20%);
   display: flex;
   padding: 0.5em 0.75em;
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   border-style: unset;
   align-items: center;
   height: 3em;
@@ -961,7 +983,7 @@ export default {
 
 .search-input-container .material-symbols {
   font-size: 1.25em;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgb(255 255 255 / 70%);
 }
 
 #search.active .search-input-container .material-symbols {
@@ -986,23 +1008,11 @@ export default {
 }
 
 #search .search-input-container input::placeholder {
-  color: rgba(255, 255, 255, 0.5);
+  color: color-mix(in srgb, var(--divider) 50%, transparent);
 }
 
 #search.active .search-input-container input::placeholder {
-  color: rgba(0, 0, 0, 0.5);
-}
-
-#search.dark-mode .search-input-container {
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-#search.dark-mode .search-input-container input::placeholder {
-  color: gray !important;
-}
-
-#search.dark-mode.active .search-input-container {
-  background-color: var(--background);
+  color: var(--textSecondary);
 }
 
 #search.active .search-input-container {
@@ -1024,19 +1034,46 @@ export default {
   display: none;
 }
 
-/* Hiding scrollbar for IE, Edge and Firefox */
-#result-list {
-  scrollbar-width: none;
-  -ms-overflow-style: none;
-  max-width: 95vw;
+.search-entry {
+  position: relative;
+  border-left: var(--borderWidth) solid var(--divider);
+  border-right: var(--borderWidth) solid var(--divider);
 }
 
+.search-entry:first-child {
+  border-top: var(--borderWidth) solid var(--divider);
+  border-top-left-radius: var(--borderRadius);
+  border-top-right-radius: var(--borderRadius);
+}
+
+.search-entry:last-child {
+  border-bottom: var(--borderWidth) solid var(--divider);
+  border-bottom-left-radius: var(--borderRadius);
+  border-bottom-right-radius: var(--borderRadius);
+}
+
+
 .search-entry:hover {
-  background-color: var(--alt-background);
+  background-color: var(--hoverOverlay);
+  transform: scale(1.01);
+  box-shadow: none !important;
 }
 
 .search-entry.active {
   background-color: var(--surfacePrimary);
+}
+
+#search.prompt-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background-color: var(--overlay);
+  border-radius: var(--borderRadius);
+}
+
+.search-entry.current-item {
+  background-color: color-mix(in srgb, var(--primaryColor) 25%, transparent) !important;
 }
 
 .text-container {
@@ -1052,29 +1089,25 @@ export default {
 #search #result {
   padding-top: 1em;
   overflow: hidden;
-  background: white;
+  background: var(--background);
+  color: var(--textPrimary);
   display: flex;
   top: -4em;
   flex-direction: column;
   align-items: center;
   text-align: left;
-  color: rgba(0, 0, 0, 0.6);
   height: 0;
-  transition: 2s ease height, 2s ease padding, 2s ease width, 2s ease padding;
+  transition: height 2s ease, padding 2s ease;
   z-index: 3;
-}
-
-body.rtl #search #result {
-  direction: ltr;
-}
-
-#search #result>div>*:first-child {
-  margin-top: 0;
 }
 
 body.rtl #search #result {
   direction: rtl;
   text-align: right;
+}
+
+#search #result>div>*:first-child {
+  margin-top: 0;
 }
 
 /* Search Results */
@@ -1090,7 +1123,8 @@ body.rtl #search #result ul>* {
 }
 
 #search li {
-  margin: 0.5em;
+  margin: 0 0.5em;
+  padding: 0.25em 0;
 }
 
 #search #renew {
@@ -1105,22 +1139,6 @@ body.rtl #search #result ul>* {
   display: block;
 }
 
-#search .search-input-container input::placeholder {
-  color: color-mix(in srgb, var(--divider) 50%, transparent);
-}
-
-#search.active .search-input-container input::placeholder {
-  color: var(--textSecondary);
-}
-
-#search.dark-mode .search-input-container {
-  background-color: rgba(255, 255, 255, 0.1);
-}
-
-#search.dark-mode.active .search-input-container {
-  background-color: var(--background);
-}
-
 /* Search Boxes */
 #search .boxes {
   margin: 1em;
@@ -1131,8 +1149,8 @@ body.rtl #search #result ul>* {
   margin: 0;
   font-weight: 500;
   font-size: 1em;
-  color: #212121;
   padding: 0.5em;
+  color: var(--textPrimary);
 }
 
 body.rtl #search .boxes h3 {
@@ -1155,8 +1173,9 @@ body.rtl #search .boxes h3 {
   background: var(--primaryColor);
   color: white;
   padding: 1em;
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   text-align: center;
+  scrollbar-width: none;
 }
 
 /* Hiding scrollbar for Chrome, Safari and Opera */
@@ -1164,28 +1183,17 @@ body.rtl #search .boxes h3 {
   display: none;
 }
 
-/* Hiding scrollbar for IE, Edge and Firefox */
-.mobile-boxes {
-  scrollbar-width: none;
-  /* Firefox */
-  -ms-overflow-style: none;
-  /* IE and Edge */
-}
-
 .constraints {
   display: flex;
-  flex-wrap: wrap;
-  flex-direction: row;
-  align-content: center;
+  flex-flow: row wrap;
+  place-content: center center;
   margin: 1em;
-  justify-content: center;
 }
 
 .searchPrompt {
   display: flex;
   flex-direction: row;
-  align-content: center;
-  justify-content: center;
+  place-content: center center;
   align-items: center;
   gap: 0.5em;
 }
@@ -1197,18 +1205,21 @@ body.rtl #search .boxes h3 {
 }
 
 .filesize {
-  background: var(--alt-background);
-  border-radius: 1em;
+  background: var(--surfaceSecondary);
+  border-radius: var(--borderRadius);
   padding: 0.25em;
   padding-left: 0.5em;
   padding-right: 0.5em;
+  margin-right: 0.5em;
   min-width: fit-content;
+  opacity: 0.75;
+  font-weight: 500;
 }
 
 .source-badge {
   background: var(--primaryColor);
   color: white;
-  border-radius: 1em;
+  border-radius: var(--borderRadius);
   padding: 0.25em 0.5em;
   font-size: 0.85em;
   font-weight: 500;
@@ -1245,12 +1256,11 @@ body.rtl #search .boxes h3 {
   min-width: 0;
 }
 
-@media (max-width: 768px) {
+@media (width <= 768px) {
   #search {
     min-width: unset;
     max-width: 60%;
   }
-
   #search.active {
     display: block;
     position: fixed;
@@ -1259,53 +1269,42 @@ body.rtl #search .boxes h3 {
     width: 100%;
     max-width: 100%;
   }
-
   .search-input-container {
-    transition: 1s ease all;
+    transition: height 1s ease, background-color 1s ease, box-shadow 1s ease;
   }
-
   #search.active .search-input-container {
-    box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
-    backdrop-filter: blur(6px);
+    box-shadow: 0 0 10px rgb(0 0 0 / 10%);
     height: 4em;
     background: var(--surfacePrimary)
   }
-
   #search.active>div {
     border-radius: 0 !important;
   }
-
   #search.active #result {
     height: 100vh;
     padding-top: 0;
   }
-
+  .search-input-container>.action,
+  .search-input-container>i {
+    margin-right: 0.3em;
+    user-select: none;
+  }
   #search.active #result>p>i {
     text-align: center;
     margin: 0 auto;
     display: table;
   }
-
   #search.active #result ul li a {
     display: flex;
     align-items: center;
     padding: .3em 0;
     margin-right: .3em;
   }
-
-  .search-input-container>.action,
-  .search-input-container>i {
-    margin-right: 0.3em;
-    user-select: none;
-  }
-
   #result-list {
     width: 100vw !important;
     max-width: 100vw !important;
     left: 0;
     top: 4em;
-    -webkit-box-direction: normal;
-    -ms-flex-direction: column;
     overflow: scroll;
     display: flex;
     flex-direction: column;

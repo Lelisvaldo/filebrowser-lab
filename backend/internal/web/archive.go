@@ -22,15 +22,15 @@ import (
 	"github.com/gtsteffaniak/filebrowser/backend/internal/activity"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/adapters/fs/files"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/adapters/fs/fileutils"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/archiveencoding"
 	activitydb "github.com/gtsteffaniak/filebrowser/backend/internal/database/activity"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/state"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
 	"github.com/gtsteffaniak/filebrowser/backend/pkg/indexing"
 	"github.com/gtsteffaniak/filebrowser/backend/pkg/settings"
 	"github.com/gtsteffaniak/go-cache/cache"
 	"github.com/gtsteffaniak/go-logger/logger"
 	"golang.org/x/time/rate"
-	"github.com/gtsteffaniak/filebrowser/backend/internal/state"
-
 )
 
 // archiveMultiRequestIdle is how long without another Range/HEAD on the same archiveToken before
@@ -229,6 +229,12 @@ func archiveCreateHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 	if destSource == "" {
 		destSource = req.FromSource
 	}
+	if status, roErr := denyIfSourceReadOnly(destSource); roErr != nil {
+		return status, roErr
+	}
+	if status, roErr := denyIfSourceReadOnly(req.FromSource); req.DeleteAfter && roErr != nil {
+		return status, roErr
+	}
 	destPerms, err := effectiveFilePerms(d, destSource)
 	if err != nil {
 		return http.StatusForbidden, err
@@ -273,19 +279,21 @@ func archiveCreateHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 	if fullDestParent != fullDestFile && !state.AccessPermitted(idxTo.Path, utils.IndexPathFromNormalized(fullDestParent, true), d.User.Username) {
 		return http.StatusForbidden, fmt.Errorf("access denied to destination parent of %s", req.Destination)
 	}
-	parentReal, _, err := idxTo.GetRealPath(fullDestParent)
-	if err != nil {
-		return http.StatusBadRequest, fmt.Errorf("destination parent path invalid: %v", err)
-	}
-	if err = os.MkdirAll(parentReal, fileutils.EffectiveDirPerm()); err != nil {
-		return http.StatusInternalServerError, fmt.Errorf("cannot create destination parent directory: %v", err)
-	}
 	destRel := strings.TrimLeft(filepath.ToSlash(req.Destination), "/")
 	fileName := path.Base(destRel)
 	if fileName == "." || fileName == "/" {
 		return http.StatusBadRequest, fmt.Errorf("invalid destination file name")
 	}
-	destFileReal := filepath.Join(parentReal, fileName)
+	destFileReal, err := idxTo.GetRealPathForMutation(userScopeTo, fullDestFile)
+	if err != nil {
+		return http.StatusBadRequest, fmt.Errorf("destination path invalid: %v", err)
+	}
+	if !state.AccessPermittedAtRealPath(idxTo, d.User.Username, destFileReal, false) {
+		return http.StatusForbidden, fmt.Errorf("access denied to destination %s", req.Destination)
+	}
+	if err = os.MkdirAll(filepath.Dir(destFileReal), fileutils.EffectiveDirPerm()); err != nil {
+		return http.StatusInternalServerError, fmt.Errorf("cannot create destination parent directory: %v", err)
+	}
 
 	format := strings.ToLower(strings.TrimSpace(req.Format))
 	if format == "" {
@@ -351,26 +359,26 @@ func archiveCreateHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 
 	if req.DeleteAfter {
 		type itemToDelete struct {
-			realPath string
-			isDir    bool
+			indexPath string
+			isDir     bool
 		}
 		var toDelete []itemToDelete
 		for _, full := range itemPaths {
-			realPath, isDir, err := idx.GetRealPath(full)
+			_, isDir, err := idx.GetRealPath(full)
 			if err != nil {
 				continue
 			}
-			toDelete = append(toDelete, itemToDelete{realPath: realPath, isDir: isDir})
+			toDelete = append(toDelete, itemToDelete{indexPath: full, isDir: isDir})
 		}
 		for i := 0; i < len(toDelete); i++ {
 			for j := i + 1; j < len(toDelete); j++ {
-				if len(toDelete[j].realPath) > len(toDelete[i].realPath) {
+				if len(toDelete[j].indexPath) > len(toDelete[i].indexPath) {
 					toDelete[i], toDelete[j] = toDelete[j], toDelete[i]
 				}
 			}
 		}
 		for _, item := range toDelete {
-			if err := files.DeleteFiles(req.FromSource, item.realPath, item.isDir); err != nil {
+			if err := files.DeleteFiles(req.FromSource, userScope, item.indexPath, item.isDir); err != nil {
 				logger.Errorf("Failed to delete source after archive: %v", err)
 			}
 		}
@@ -391,11 +399,13 @@ func archiveCreateHandler(w http.ResponseWriter, r *http.Request, d *Context) (i
 // @Description - **path** (string, required): Path to the archive file (on fromSource). Must be .zip, .tar.gz, or .tgz. Example: `"/downloads/data.zip"`
 // @Description - **destination** (string, required): Directory path (on toSource) to extract into. Example: `"/projects/imported"`
 // @Description - **deleteAfter** (boolean, optional): If true, delete the archive file after successful extraction. Default: false. Example: `true`
+// @Description - **filenameEncoding** (string, optional): Fallback ZIP filename encoding: utf-8, cp932, gb18030, big5, euc-kr, cp437, windows-1252. Unicode metadata takes precedence. Omit to use a suggestion; ambiguous encodings require a selection.
+// @Description - **preview** (boolean, optional): Return ZIP encoding candidates and sample filenames without extracting or deleting anything. Requires the same source/destination permissions as extraction.
 // @Tags Resources
 // @Accept json
 // @Produce json
 // @Param body body unarchiveRequest true "Request body: fromSource, toSource (optional), path, destination, deleteAfter (optional)"
-// @Success 200 {object} map[string]string "Extracted; returns {\"path\": \"<destination path>\", \"source\": \"<toSource>\"}"
+// @Success 200 {object} map[string]interface{} "Preview returns suggested and candidates; extraction returns path and source. Extracted; returns {\"path\": \"<destination path>\", \"source\": \"<toSource>\"}"
 // @Failure 400 {object} map[string]string "Invalid request (e.g. missing required field, unsupported format)"
 // @Failure 403 {object} map[string]string "Forbidden (create permission or access denied)"
 // @Failure 404 {object} map[string]string "Source or archive file not found"
@@ -417,6 +427,14 @@ func unarchiveHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	if req.ToSource == "" {
 		req.ToSource = req.FromSource
 	}
+	if !req.Preview {
+		if status, roErr := denyIfSourceReadOnly(req.ToSource); roErr != nil {
+			return status, roErr
+		}
+	}
+	if status, roErr := denyIfSourceReadOnly(req.FromSource); req.DeleteAfter && !req.Preview && roErr != nil {
+		return status, roErr
+	}
 	destPerms, err := effectiveFilePerms(d, req.ToSource)
 	if err != nil {
 		return http.StatusForbidden, err
@@ -431,7 +449,7 @@ func unarchiveHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	if !fromPerms.Download {
 		return http.StatusForbidden, fmt.Errorf("user is not allowed to download archive source")
 	}
-	if req.DeleteAfter && !fromPerms.Delete {
+	if req.DeleteAfter && !req.Preview && !fromPerms.Delete {
 		return http.StatusForbidden, fmt.Errorf("user is not allowed to delete archive source")
 	}
 
@@ -459,7 +477,7 @@ func unarchiveHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	if !state.AccessPermitted(idxFrom.Path, utils.IndexPathFromNormalized(fullArchivePath, true), d.User.Username) {
 		return http.StatusForbidden, fmt.Errorf("access denied to archive %s", req.Path)
 	}
-	archiveReal, _, err := idxFrom.GetRealPath(fullArchivePath)
+	archiveReal, _, err := idxFrom.GetRealPathScoped(userScopeFrom, fullArchivePath)
 	if err != nil {
 		return http.StatusNotFound, fmt.Errorf("archive path not found: %v", err)
 	}
@@ -476,7 +494,7 @@ func unarchiveHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	if !state.AccessPermitted(idxTo.Path, utils.IndexPathFromNormalized(fullDestPath, true), d.User.Username) {
 		return http.StatusForbidden, fmt.Errorf("access denied to destination %s", req.Destination)
 	}
-	destReal, _, err := idxTo.GetRealPath(fullDestPath)
+	destReal, _, err := idxTo.GetRealPathScoped(userScopeTo, fullDestPath)
 	if err != nil {
 		return http.StatusBadRequest, fmt.Errorf("destination path invalid: %v", err)
 	}
@@ -508,16 +526,41 @@ func unarchiveHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	}
 
 	lower := strings.ToLower(archiveReal)
+	if req.Preview {
+		if !strings.HasSuffix(lower, ".zip") {
+			return http.StatusBadRequest, fmt.Errorf("encoding preview requires a ZIP archive")
+		}
+		zr, openErr := zip.OpenReader(archiveReal)
+		if openErr != nil {
+			return http.StatusBadRequest, openErr
+		}
+		defer zr.Close()
+		return RenderJSON(w, r, archiveencoding.Inspect(zr.File), http.StatusOK)
+	}
+	policy := &extractAccessPolicy{
+		idx:             idxTo,
+		destRealRoot:    destReal,
+		destIndexPrefix: fullDestPath,
+		username:        d.User.Username,
+		perms:           destPerms,
+	}
 	var extractErr error
 	if strings.HasSuffix(lower, ".zip") {
-		extractErr = extractZip(archiveReal, destReal)
+		extractErr = extractZipWithEncoding(archiveReal, destReal, req.FilenameEncoding, policy)
 	} else if strings.HasSuffix(lower, ".tar.gz") || (strings.HasSuffix(lower, ".tgz")) {
-		extractErr = extractTarGz(archiveReal, destReal)
+		extractErr = extractTarGz(archiveReal, destReal, policy)
 	} else {
 		return http.StatusBadRequest, fmt.Errorf("unsupported archive format (use .zip or .tar.gz)")
 	}
 	if extractErr != nil {
-		return http.StatusInternalServerError, extractErr
+		if errors.Is(extractErr, archiveencoding.ErrEncoding) {
+			return http.StatusBadRequest, extractErr
+		}
+		if errors.Is(extractErr, errExtractAccessDenied) {
+			return http.StatusForbidden, extractErr
+		}
+		logger.Errorf("archive extraction failed: %v", extractErr)
+		return http.StatusInternalServerError, clientExtractError()
 	}
 
 	if req.DeleteAfter {
@@ -544,7 +587,23 @@ func addFile(source string, path string, d *Context, tarWriter *tar.Writer, zipW
 		return nil // Silently skip this file/folder
 	}
 
-	realPath, _, _ := idx.GetRealPath(path)
+	// Symlink resolution is contained to the share path for shares and the user
+	// scope otherwise; entries that resolve outside the bound are skipped.
+	boundIndexPath := ""
+	if d.Share.Hash != "" {
+		boundIndexPath = d.Share.Path
+	} else {
+		var err error
+		boundIndexPath, err = d.User.GetScopeForSourceName(source)
+		if err != nil {
+			return err
+		}
+	}
+
+	realPath, _, err := idx.GetRealPathScoped(boundIndexPath, path)
+	if err != nil {
+		return err
+	}
 	info, err := os.Stat(realPath)
 	if err != nil {
 		return err
@@ -574,17 +633,26 @@ func addFile(source string, path string, d *Context, tarWriter *tar.Writer, zipW
 				return nil
 			}
 
-			// Check access control for each file/folder during walk
-			if d.Share.Hash == "" {
-				indexRelPath := utils.JoinPathAsUnix(path, relPath)
-				indexRelPath = filepath.ToSlash(indexRelPath)
-				indexPath := utils.IndexPathFromNormalized(indexRelPath, true)
-				if !state.AccessPermitted(idx.Path, indexPath, permUser) {
-					if fileInfo.IsDir() {
-						return filepath.SkipDir
-					}
-					return nil
+			// A symlinked entry must resolve inside the bound before its
+			// contents are opened; escaping entries are silently skipped.
+			indexRelPath := utils.JoinPathAsUnix(path, relPath)
+			indexRelPath = filepath.ToSlash(indexRelPath)
+			if _, _, serr := idx.GetRealPathScoped(boundIndexPath, indexRelPath); serr != nil {
+				if fileInfo.IsDir() {
+					return filepath.SkipDir
 				}
+				return nil
+			}
+
+			// Check access control for each file/folder during walk. Share
+			// downloads are checked as the share owner via permUser, so the
+			// owner's deny rules apply to share visitors as well.
+			indexPath := utils.IndexPathFromNormalized(indexRelPath, true)
+			if !state.AccessPermitted(idx.Path, indexPath, permUser) {
+				if fileInfo.IsDir() {
+					return filepath.SkipDir
+				}
+				return nil
 			}
 
 			// Prepend base folder name unless flatten is true
@@ -937,6 +1005,10 @@ type unarchiveRequest struct {
 	Destination string `json:"destination"`
 	// If true, delete the archive file after successful extraction (optional; default: false). Example: true
 	DeleteAfter bool `json:"deleteAfter"`
+	// Fallback ZIP filename encoding; explicit Unicode metadata takes precedence.
+	FilenameEncoding string `json:"filenameEncoding,omitempty"`
+	// Inspect ZIP names without writing or deleting files.
+	Preview bool `json:"preview,omitempty"`
 }
 
 // normalizeArchiveEntryName turns a raw zip/tar name into a safe relative path (slash-separated).
@@ -1002,7 +1074,61 @@ func safeExtractPath(destDir, name string) (string, error) {
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", fmt.Errorf("invalid entry path: %q", name)
 	}
+	if _, err = resolvedWritePathUnderDest(destDir, entryAbs); err != nil {
+		logger.Debugf("unarchive: entry %q path resolution: %v", name, err)
+		return "", fmt.Errorf("invalid entry path: %q", name)
+	}
 	return abs, nil
+}
+
+// resolvedWritePathUnderDest resolves symlink components on entryAbs and ensures the
+// effective write target stays under the resolved destination root.
+func resolvedWritePathUnderDest(destDir, entryAbs string) (string, error) {
+	destResolved, err := filepath.EvalSymlinks(destDir)
+	if err != nil {
+		logger.Debugf("unarchive: eval destination symlinks: %v", err)
+		return "", errEntryPathInvalid
+	}
+	check := entryAbs
+	if resolved, rerr := filepath.EvalSymlinks(check); rerr == nil {
+		check = resolved
+	} else if errors.Is(rerr, os.ErrNotExist) {
+		if li, lerr := os.Lstat(entryAbs); lerr == nil && li.Mode()&os.ModeSymlink != 0 {
+			return "", errEntryPathInvalid
+		}
+		parent := filepath.Dir(entryAbs)
+		leaf := filepath.Base(entryAbs)
+		for {
+			resolvedParent, perr := filepath.EvalSymlinks(parent)
+			if perr == nil {
+				check = filepath.Join(resolvedParent, leaf)
+				break
+			}
+			if !errors.Is(perr, os.ErrNotExist) {
+				logger.Debugf("unarchive: eval entry symlinks: %v", perr)
+				return "", errEntryPathInvalid
+			}
+			next := filepath.Dir(parent)
+			if next == parent {
+				logger.Debugf("unarchive: no existing ancestor for entry under %s", destDir)
+				return "", errEntryPathInvalid
+			}
+			leaf = filepath.Join(filepath.Base(parent), leaf)
+			parent = next
+		}
+	} else {
+		logger.Debugf("unarchive: eval entry symlinks: %v", rerr)
+		return "", errEntryPathInvalid
+	}
+	relCheck, err := filepath.Rel(destResolved, check)
+	if err != nil {
+		logger.Debugf("unarchive: relative path under destination: %v", err)
+		return "", errEntryPathInvalid
+	}
+	if relCheck == ".." || strings.HasPrefix(relCheck, ".."+string(filepath.Separator)) {
+		return "", errEntryPathEscape
+	}
+	return check, nil
 }
 
 // applyArchivedTimesAndPerm sets permission bits and modification time from an archive entry using
@@ -1037,28 +1163,164 @@ func applyArchivedTimesAndPerm(path string, mode fs.FileMode, modTime time.Time)
 	}
 }
 
-// symlinkTargetStaysUnderDest rejects absolute targets and paths that would resolve outside destRoot.
+// Bounds symlink target resolution during archive extraction (GHSA-jg32 / #3384).
+const (
+	maxSymlinkResolveDepth      = 40
+	maxSymlinkResolveExpansions = 255
+)
+
+// symlinkTargetStaysUnderDest rejects absolute targets and symlink text that would resolve
+// outside destRoot after following symlinks already created under the destination tree.
+// Lexical filepath.Clean alone is insufficient: a chained link can pass a prefix check yet
+// resolve outside dest when an intermediate path component is a symlink.
 func symlinkTargetStaysUnderDest(destRoot, destPath, linkname string) error {
+	linkname = strings.TrimSpace(linkname)
 	if linkname == "" {
 		return fmt.Errorf("empty symlink target")
 	}
 	if filepath.IsAbs(linkname) {
 		return fmt.Errorf("symlink has absolute target")
 	}
-	destAbs, err := filepath.Abs(destRoot)
+	if symlinkTargetHasDotDot(linkname) {
+		return fmt.Errorf("symlink target escapes destination directory")
+	}
+	destResolved, err := filepath.EvalSymlinks(destRoot)
 	if err != nil {
 		return err
 	}
-	resolved := filepath.Clean(filepath.Join(filepath.Dir(destPath), linkname))
-	resAbs, err := filepath.Abs(resolved)
+	linkDir, err := resolvedSymlinkParentDir(destPath)
+	if err != nil {
+		return fmt.Errorf("symlink target escapes destination directory")
+	}
+	expansionsLeft := maxSymlinkResolveExpansions
+	resolved, err := resolveSymlinkTargetAt(linkDir, linkname, 0, &expansionsLeft)
 	if err != nil {
 		return err
+	}
+	rel, err := filepath.Rel(filepath.Clean(destResolved), filepath.Clean(resolved))
+	if err != nil {
+		return fmt.Errorf("symlink target escapes destination directory")
 	}
 	sep := string(filepath.Separator)
-	if resAbs != destAbs && !strings.HasPrefix(resAbs, destAbs+sep) {
+	if rel == ".." || strings.HasPrefix(rel, ".."+sep) {
 		return fmt.Errorf("symlink target escapes destination directory")
 	}
 	return nil
+}
+
+// symlinkTargetHasDotDot reports whether linkname contains a ".." path segment before cleaning.
+func symlinkTargetHasDotDot(linkname string) bool {
+	linkname = filepath.ToSlash(strings.TrimSpace(linkname))
+	for _, seg := range strings.Split(linkname, "/") {
+		if seg == ".." {
+			return true
+		}
+	}
+	return false
+}
+
+// resolvedSymlinkParentDir returns the real directory that will host the new symlink at destPath.
+func resolvedSymlinkParentDir(destPath string) (string, error) {
+	linkPath, err := resolvedLinkPath(destPath)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Dir(linkPath), nil
+}
+
+func errSymlinkTargetEscape() error {
+	return fmt.Errorf("symlink target escapes destination directory")
+}
+
+func consumeSymlinkExpansion(expansionsLeft *int) error {
+	if expansionsLeft == nil {
+		return nil
+	}
+	if *expansionsLeft <= 0 {
+		return errSymlinkTargetEscape()
+	}
+	*expansionsLeft--
+	return nil
+}
+
+// resolveSymlinkTargetAt walks linkname relative to linkDir, following existing symlinks at
+// each component without collapsing ".." lexically first (closes chained-link extraction bypass).
+// expansionsLeft is decremented on every symlink expansion and shared across recursion.
+func resolveSymlinkTargetAt(linkDir, linkname string, depth int, expansionsLeft *int) (string, error) {
+	if depth > maxSymlinkResolveDepth {
+		return "", errSymlinkTargetEscape()
+	}
+	if filepath.IsAbs(linkname) {
+		return resolveSymlinkTargetAbsolute(linkname, depth, expansionsLeft)
+	}
+	linkDir = filepath.Clean(linkDir)
+	cur := linkDir
+	for _, part := range strings.Split(filepath.ToSlash(linkname), "/") {
+		if part == "" || part == "." {
+			continue
+		}
+		switch part {
+		case "..":
+			// Popping ".." off a path that does not exist yet is unsafe: a later archive
+			// entry can create that component as a symlink, which changes where ".." lands
+			// (e.g. dest/hop -> "z-pivot/..", then "z-pivot -> ." escapes dest). Only an existing
+			// directory is safe to pop: a regular file can later be replaced by a symlink too.
+			// Ordinary dangling links without ".." are still accepted below.
+			info, err := os.Lstat(cur)
+			if err != nil || !info.IsDir() {
+				return "", errSymlinkTargetEscape()
+			}
+			cur = filepath.Dir(cur)
+		default:
+			next := filepath.Join(cur, part)
+			info, err := os.Lstat(next)
+			if err != nil {
+				if os.IsNotExist(err) {
+					cur = next
+					continue
+				}
+				return "", err
+			}
+			if info.Mode()&os.ModeSymlink != 0 {
+				if err := consumeSymlinkExpansion(expansionsLeft); err != nil {
+					return "", err
+				}
+				target, err := os.Readlink(next)
+				if err != nil {
+					return "", err
+				}
+				var nested string
+				if filepath.IsAbs(target) {
+					nested, err = resolveSymlinkTargetAbsolute(target, depth+1, expansionsLeft)
+				} else {
+					nested, err = resolveSymlinkTargetAt(filepath.Dir(next), target, depth+1, expansionsLeft)
+				}
+				if err != nil {
+					return "", err
+				}
+				cur = nested
+				continue
+			}
+			cur = next
+		}
+	}
+	return filepath.Clean(cur), nil
+}
+
+// resolveSymlinkTargetAbsolute walks an absolute path from the volume root so every path
+// component is resolved, including ancestor symlinks (a single Lstat on the full path would skip them).
+// The path must not be filepath.Clean'd before walking or ".." segments collapse before symlinks are seen.
+func resolveSymlinkTargetAbsolute(path string, depth int, expansionsLeft *int) (string, error) {
+	if depth > maxSymlinkResolveDepth {
+		return "", errSymlinkTargetEscape()
+	}
+	path = filepath.FromSlash(filepath.ToSlash(path))
+	root := filepath.VolumeName(path) + string(filepath.Separator)
+	if !strings.HasPrefix(path, root) {
+		return "", errSymlinkTargetEscape()
+	}
+	rel := path[len(root):]
+	return resolveSymlinkTargetAt(root, rel, depth, expansionsLeft)
 }
 
 // extractArchivedDir creates a directory from an archive entry and reapplies mode and mtime.
@@ -1068,7 +1330,8 @@ func extractArchivedDir(destPath string, mode fs.FileMode, modTime time.Time) er
 		perm = fileutils.EffectiveDirPerm()
 	}
 	if err := os.MkdirAll(destPath, perm); err != nil {
-		return fmt.Errorf("mkdir %q: %w", destPath, err)
+		logger.Debugf("unarchive: mkdir: %v", err)
+		return fmt.Errorf("failed to create directory from archive entry")
 	}
 	return applyArchivedTimesAndPerm(destPath, mode, modTime)
 }
@@ -1086,7 +1349,11 @@ func removeSymlinkDestination(destPath string) error {
 	if info.Mode()&fs.ModeSymlink == 0 {
 		return nil
 	}
-	return os.Remove(destPath)
+	if err := os.Remove(destPath); err != nil {
+		logger.Debugf("unarchive: remove symlink destination: %v", err)
+		return fmt.Errorf("failed to write file from archive entry")
+	}
+	return nil
 }
 
 // extractArchivedRegularFile writes one regular file from src (closed by this function) and reapplies mode and mtime.
@@ -1094,7 +1361,8 @@ func extractArchivedRegularFile(destPath string, mode fs.FileMode, modTime time.
 	defer func() { _ = src.Close() }()
 	parent := filepath.Dir(destPath)
 	if err := os.MkdirAll(parent, fileutils.EffectiveDirPerm()); err != nil {
-		return fmt.Errorf("mkdir %q: %w", parent, err)
+		logger.Debugf("unarchive: mkdir parent: %v", err)
+		return fmt.Errorf("failed to create directory from archive entry")
 	}
 	if err := removeSymlinkDestination(destPath); err != nil {
 		return err
@@ -1105,15 +1373,18 @@ func extractArchivedRegularFile(destPath string, mode fs.FileMode, modTime time.
 	}
 	out, err := os.OpenFile(destPath, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, perm)
 	if err != nil {
-		return err
+		logger.Debugf("unarchive: create file: %v", err)
+		return fmt.Errorf("failed to write file from archive entry")
 	}
 	_, copyErr := io.Copy(out, src)
 	cerr := out.Close()
 	if copyErr != nil {
-		return copyErr
+		logger.Debugf("unarchive: write file: %v", copyErr)
+		return fmt.Errorf("failed to write file from archive entry")
 	}
 	if cerr != nil {
-		return cerr
+		logger.Debugf("unarchive: close file: %v", cerr)
+		return fmt.Errorf("failed to write file from archive entry")
 	}
 	return applyArchivedTimesAndPerm(destPath, mode, modTime)
 }
@@ -1123,17 +1394,28 @@ func extractArchivedSymlink(destRoot, destPath, target string, modTime time.Time
 	target = strings.TrimSpace(target)
 	symParent := filepath.Dir(destPath)
 	if err := os.MkdirAll(symParent, fileutils.EffectiveDirPerm()); err != nil {
-		return fmt.Errorf("mkdir %q: %w", symParent, err)
+		logger.Debugf("unarchive: mkdir symlink parent: %v", err)
+		return fmt.Errorf("failed to create symlink from archive entry")
 	}
 	if err := symlinkTargetStaysUnderDest(destRoot, destPath, target); err != nil {
 		return err
 	}
+	// Never replace a directory, or a symlink that resolves to one, with a new symlink. os.Remove
+	// would delete an empty directory, and a pre-existing ".." link through it could then escape.
+	// os.Stat follows symlinks, so an alias such as alias -> sub is covered too. A missing
+	// destination passes through.
+	if info, err := os.Stat(destPath); err == nil && info.IsDir() {
+		return fmt.Errorf("symlink from archive entry would replace a directory")
+	}
 	if err := os.Remove(destPath); err != nil && !os.IsNotExist(err) {
-		return err
+		logger.Debugf("unarchive: remove symlink: %v", err)
+		return fmt.Errorf("failed to create symlink from archive entry")
 	}
 	if err := os.Symlink(target, destPath); err != nil {
-		return err
+		logger.Debugf("unarchive: symlink: %v", err)
+		return fmt.Errorf("failed to create symlink from archive entry")
 	}
+	indexing.ClearRealPathCaches()
 	return applyArchivedTimesAndPerm(destPath, fs.ModeSymlink, modTime)
 }
 
@@ -1179,11 +1461,32 @@ func recordExtractedFile(extracted map[string]os.FileInfo, destPath string) {
 }
 
 func extractZip(archivePath, destDir string) error {
+	return extractZipWithEncoding(archivePath, destDir, "", nil)
+}
+
+func extractZipWithEncoding(archivePath, destDir, charset string, policy *extractAccessPolicy) error {
 	r, err := zip.OpenReader(archivePath)
 	if err != nil {
 		return err
 	}
 	defer r.Close()
+	names, err := archiveencoding.DecodeNames(r.File, charset)
+	if err != nil {
+		return err
+	}
+	// Decode before interpreting separators: CP932 characters can contain byte 0x5c.
+	// Validate every name before creating any files, including normalized collisions.
+	destinations := make(map[string]string, len(names))
+	for i, name := range names {
+		dest, pathErr := safeExtractPath(destDir, name)
+		if pathErr != nil {
+			return pathErr
+		}
+		if original, exists := destinations[dest]; exists && original != r.File[i].Name {
+			return fmt.Errorf("ZIP filenames resolve to the same destination: %q", name)
+		}
+		destinations[dest] = r.File[i].Name
+	}
 
 	// Central directory order is arbitrary. Some zips (e.g. Windows driver packs) use names that
 	// are similar length at different tree depths, so byte length is a poor order key. Use the
@@ -1191,20 +1494,22 @@ func extractZip(archivePath, destDir string) error {
 	// lexicographic, so parent dirs exist before shorter entries that might be mis-tagged.
 	type orderedName struct {
 		f     *zip.File
+		name  string
 		rel   string
 		depth int
 	}
 	ordered := make([]orderedName, 0, len(r.File))
-	for _, f := range r.File {
-		rel, nerr := normalizeArchiveEntryName(f.Name)
+	for i, f := range r.File {
+		name := names[i]
+		rel, nerr := normalizeArchiveEntryName(name)
 		if nerr != nil {
-			rel = strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(f.Name), "\\", "/"), "/")
+			rel = strings.TrimLeft(strings.ReplaceAll(strings.TrimSpace(name), "\\", "/"), "/")
 		}
 		depth := 0
 		if rel != "" {
 			depth = strings.Count(rel, "/") + 1
 		}
-		ordered = append(ordered, orderedName{f: f, rel: rel, depth: depth})
+		ordered = append(ordered, orderedName{f: f, name: name, rel: rel, depth: depth})
 	}
 	sort.Slice(ordered, func(i, j int) bool {
 		if ordered[i].depth != ordered[j].depth {
@@ -1217,16 +1522,33 @@ func extractZip(archivePath, destDir string) error {
 	})
 
 	for _, o := range ordered {
+		destPath, pathErr := safeExtractPath(destDir, o.name)
+		if pathErr != nil {
+			return pathErr
+		}
+		fi := o.f.FileInfo()
+		mode := fi.Mode()
+		isDirEntry := mode.Type() == fs.ModeDir || strings.HasSuffix(o.name, "/") || strings.HasSuffix(o.name, "\\")
+		isSymlink := mode.Type() == fs.ModeSymlink
+		if !isDirEntry && !isSymlink && !mode.IsRegular() {
+			continue
+		}
+		if err = preflightExtractEntry(policy, o.name, destPath, isDirEntry, isSymlink); err != nil {
+			return err
+		}
+	}
+
+	for _, o := range ordered {
 		f := o.f
 		var destPath string
-		destPath, err = safeExtractPath(destDir, f.Name)
+		destPath, err = safeExtractPath(destDir, o.name)
 		if err != nil {
 			return err
 		}
 
 		fi := f.FileInfo()
 		mode := fi.Mode()
-		isDirEntry := mode.Type() == fs.ModeDir || strings.HasSuffix(f.Name, "/") || strings.HasSuffix(f.Name, "\\")
+		isDirEntry := mode.Type() == fs.ModeDir || strings.HasSuffix(o.name, "/") || strings.HasSuffix(o.name, "\\")
 		if isDirEntry {
 			if err = extractArchivedDir(destPath, mode, f.Modified); err != nil {
 				return err
@@ -1267,7 +1589,10 @@ func extractZip(archivePath, destDir string) error {
 	return nil
 }
 
-func extractTarGz(archivePath, destDir string) error {
+func extractTarGz(archivePath, destDir string, policy *extractAccessPolicy) error {
+	if err := preflightTarGz(archivePath, destDir, policy); err != nil {
+		return err
+	}
 	f, err := os.Open(archivePath)
 	if err != nil {
 		return err
@@ -1291,8 +1616,7 @@ func extractTarGz(archivePath, destDir string) error {
 		if err != nil {
 			return err
 		}
-		var destPath string
-		destPath, err = safeExtractPath(destDir, h.Name)
+		destPath, err := safeExtractPath(destDir, h.Name)
 		if err != nil {
 			return err
 		}
@@ -1316,6 +1640,59 @@ func extractTarGz(archivePath, destDir string) error {
 			recordExtractedFile(extracted, destPath)
 		case tar.TypeSymlink:
 			if err = extractArchivedSymlink(destDir, destPath, h.Linkname, h.ModTime); err != nil {
+				return err
+			}
+		default:
+			if h.Size > 0 {
+				if _, err = io.CopyN(io.Discard, tr, h.Size); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
+}
+
+func preflightTarGz(archivePath, destDir string, policy *extractAccessPolicy) error {
+	if policy == nil {
+		return nil
+	}
+	f, err := os.Open(archivePath)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+
+	gz, err := gzip.NewReader(f)
+	if err != nil {
+		return err
+	}
+	defer gz.Close()
+
+	tr := tar.NewReader(gz)
+	for {
+		h, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		destPath, err := safeExtractPath(destDir, h.Name)
+		if err != nil {
+			return err
+		}
+		switch h.Typeflag {
+		case tar.TypeDir:
+			if err = preflightExtractEntry(policy, h.Name, destPath, true, false); err != nil {
+				return err
+			}
+		case tar.TypeReg, tar.TypeLink:
+			if err = preflightExtractEntry(policy, h.Name, destPath, false, false); err != nil {
+				return err
+			}
+		case tar.TypeSymlink:
+			if err = preflightExtractEntry(policy, h.Name, destPath, false, true); err != nil {
 				return err
 			}
 		default:

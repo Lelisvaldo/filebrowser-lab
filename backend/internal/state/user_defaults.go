@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"reflect"
+	"slices"
 	"strings"
 	"sync"
 
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/users"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/toolaccess"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/usersidebar"
 	"github.com/gtsteffaniak/filebrowser/backend/pkg/settings"
 	"github.com/gtsteffaniak/go-logger/logger"
 )
@@ -271,7 +274,71 @@ func EffectiveUserDefaults() settings.UserDefaults {
 	return userDefaultsDefault
 }
 
-// ApplyUserDefaults applies persisted defaults to a user.
+// SetEffectiveUserDefaultsForTest replaces in-memory universal defaults (tests only).
+func SetEffectiveUserDefaultsForTest(t interface {
+	Helper()
+	Cleanup(func())
+}, d settings.UserDefaults) {
+	t.Helper()
+	userDefaultsMu.Lock()
+	previous := userDefaultsDefault
+	userDefaultsDefault = d
+	userDefaultsMu.Unlock()
+	t.Cleanup(func() {
+		userDefaultsMu.Lock()
+		userDefaultsDefault = previous
+		userDefaultsMu.Unlock()
+	})
+}
+
+// ApplyUserDefaults applies persisted defaults to a user, including sidebar link and tool access defaults.
 func ApplyUserDefaults(u *users.User) {
+	applyUserSettingsDefaults(u)
+	applySidebarLinkDefaults(u)
+	applyToolAccessDefaults(u)
+}
+
+// PrefillUserProfileDefaults seeds u with the effective profile defaults so a JSON decode
+// overlays only the keys the request sent (encoding/json leaves absent keys untouched).
+// Permissions are left zero so omitted permissions stay distinguishable; CreateUser merges them.
+func PrefillUserProfileDefaults(u *users.User) {
+	settings.ApplyFullProfileFromDefaults(u, EffectiveUserDefaults())
+	// json.Unmarshal reuses an existing slice's backing array, so clone it or a request
+	// would overwrite the shared in-memory defaults.
+	u.NewFileTemplate = slices.Clone(u.NewFileTemplate)
+	u.Permissions = users.Permissions{}
+}
+
+func applyUserSettingsDefaults(u *users.User) {
 	settings.ApplyUserDefaultsFrom(u, EffectiveUserDefaults())
+}
+
+func applySidebarLinkDefaults(u *users.User) {
+	if u == nil || u.Username == "anonymous" {
+		return
+	}
+	doc := EffectiveSidebarLinkDefaults()
+	changed := false
+	if links, c := usersidebar.MergeDefaultLinks(u.SidebarLinks, u.BackendScopes, doc); c {
+		u.SidebarLinks = links
+		changed = true
+	}
+	if links, c := usersidebar.MergeEnforcedLinks(u.SidebarLinks, u.BackendScopes, doc, u.Permissions.Admin); c {
+		u.SidebarLinks = links
+		changed = true
+	}
+	if changed {
+		if normalized, c := usersidebar.NormalizeSidebarLinks(u.SidebarLinks); c {
+			u.SidebarLinks = normalized
+		}
+	}
+}
+
+func applyToolAccessDefaults(u *users.User) {
+	if u == nil || u.Username == "anonymous" {
+		return
+	}
+	doc := EffectiveToolAccessDefaults()
+	toolaccess.MergeDefaultToolAccess(u, doc)
+	toolaccess.MergeEnforcedToolAccess(u, doc)
 }

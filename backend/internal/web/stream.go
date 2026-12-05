@@ -8,6 +8,7 @@ import (
 	"mime"
 	"net/http"
 	"os"
+	"path"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -72,13 +73,15 @@ func normalizeViewGrantPath(p string) string {
 
 // shareRelativeDisplayName returns the client-facing filename for a path within a share.
 // Single-file shares use file=/ at the share root; the real name comes from the share path.
+// Both paths are slash-separated, so use path.Base: on Windows filepath.Base("/")
+// returns "\", which would skip the share-name fallback below.
 func shareRelativeDisplayName(d *Context, shareRelativePath string) string {
-	name := filepath.Base(normalizeViewGrantPath(shareRelativePath))
+	name := path.Base(normalizeViewGrantPath(shareRelativePath))
 	if name != "" && name != "." && name != "/" {
 		return name
 	}
 	if d != nil && d.Share.Hash != "" {
-		if shareName := filepath.Base(d.Share.Path); shareName != "" && shareName != "." && shareName != "/" {
+		if shareName := path.Base(normalizeViewGrantPath(d.Share.Path)); shareName != "" && shareName != "." && shareName != "/" {
 			return shareName
 		}
 	}
@@ -233,9 +236,7 @@ func ValidateViewGrant(token string, d *Context, sourceName string) error {
 		return fmt.Errorf("view token expired")
 	}
 	viewCtx := d
-	if d.Share.Hash != "" {
-		viewCtx = contextForViewGrantValidation(d, grant.Source)
-	} else if sourceName == "" || grant.Source != sourceName {
+	if d.Share.Hash == "" && (sourceName == "" || grant.Source != sourceName) {
 		return fmt.Errorf("view token scope mismatch")
 	}
 	if !viewGrantScopeMatches(viewCtx, grant.Source, sourceName) {
@@ -256,33 +257,6 @@ func ValidateViewGrant(token string, d *Context, sourceName string) error {
 	grant.ExpiresAt = time.Now().Add(viewGrantTTL).Unix()
 	utils.ViewGrantsCache.Set(token, grant)
 	return nil
-}
-
-// contextForViewGrantValidation hydrates share metadata when optional-auth middleware
-// left only a hash stub on the context (anonymous public share visitors).
-func contextForViewGrantValidation(d *Context, grantSource string) *Context {
-	if d == nil {
-		return d
-	}
-	if d.Share.Hash != "" {
-		return d
-	}
-	hash := strings.TrimSpace(grantSource)
-	if hash == "" {
-		return d
-	}
-	link, err := state.GetShare(hash)
-	if err != nil || link.Hash == "" {
-		return d
-	}
-	out := *d
-	out.Share = link
-	if out.ShareUser == nil {
-		if u, err := state.UserForShareOwner(link); err == nil {
-			out.ShareUser = &u
-		}
-	}
-	return &out
 }
 
 func viewGrantScopeMatches(d *Context, grantSource, sourceName string) bool {
@@ -513,9 +487,15 @@ func ServeSingleFile(w http.ResponseWriter, r *http.Request, d *Context, source 
 		bound = userScope
 	}
 
-	realPath, _, err := idx.GetRealPathScoped(bound, scopedFilePath)
+	realPath, isDir, err := idx.GetRealPathScoped(bound, scopedFilePath)
 	if err != nil {
 		return realPathErrStatus(err), err
+	}
+	if st, statErr := os.Stat(realPath); statErr == nil {
+		isDir = st.IsDir()
+	}
+	if !state.AccessPermittedAtRealPath(idx, permUser, realPath, isDir) {
+		return http.StatusForbidden, fmt.Errorf("access denied to path %s", scopedFilePath)
 	}
 
 	isOnlyOffice := IsOnlyOfficeCompatibleFile(displayFileName) && settings.Config.Integrations.OnlyOffice.Url != ""
@@ -557,7 +537,12 @@ func ServeSingleFile(w http.ResponseWriter, r *http.Request, d *Context, source 
 	}
 
 	SetContentDisposition(w, r, displayFileName, opts.ForceInline)
-	w.Header().Set("Cache-Control", "private")
+	// no-cache: the URL does not change when the file does, so browsers must revalidate
+	// (ServeContent answers 304 when unchanged) instead of reusing a stale copy. The ETag,
+	// from mtime in nanoseconds and size, catches an edit within the same second, which
+	// If-Modified-Since cannot; it costs no read of the file.
+	w.Header().Set("Cache-Control", "private, no-cache")
+	w.Header().Set("ETag", fmt.Sprintf(`"%x-%x"`, fileInfo.ModTime().UnixNano(), fileInfo.Size()))
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 
 	var reader io.ReadSeeker = fd

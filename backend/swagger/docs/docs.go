@@ -319,6 +319,70 @@ const docTemplate = `{
             }
         },
         "/api/access/group": {
+            "put": {
+                "description": "Creates the group if missing and replaces its member list. When create is true, a group that already exists returns 409.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Access"
+                ],
+                "summary": "Create or update a group",
+                "parameters": [
+                    {
+                        "description": "Group name and full member list",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "create": {
+                                    "type": "boolean"
+                                },
+                                "group": {
+                                    "type": "string"
+                                },
+                                "members": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "Group saved; unknownMembers lists usernames with no matching local user",
+                        "schema": {
+                            "type": "object"
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "409": {
+                        "description": "Conflict (group already exists when create is true)",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            },
             "post": {
                 "description": "Adds a user to a group.",
                 "consumes": [
@@ -372,7 +436,7 @@ const docTemplate = `{
                 }
             },
             "delete": {
-                "description": "Removes a user from a group.",
+                "description": "Removes a user from a group. When the user parameter is omitted, deletes the whole group and removes it from all access rules.",
                 "consumes": [
                     "application/json"
                 ],
@@ -382,7 +446,7 @@ const docTemplate = `{
                 "tags": [
                     "Access"
                 ],
-                "summary": "Remove a user from a group",
+                "summary": "Remove a user from a group or delete a group",
                 "parameters": [
                     {
                         "type": "string",
@@ -395,8 +459,7 @@ const docTemplate = `{
                         "type": "string",
                         "description": "User name",
                         "name": "user",
-                        "in": "query",
-                        "required": true
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -443,6 +506,12 @@ const docTemplate = `{
                         "description": "User name",
                         "name": "user",
                         "in": "query"
+                    },
+                    {
+                        "type": "boolean",
+                        "description": "Also return each group's member list (ignored when user is set)",
+                        "name": "members",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -454,6 +523,81 @@ const docTemplate = `{
                     },
                     "403": {
                         "description": "Forbidden",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "/api/access/user-groups": {
+            "put": {
+                "description": "Replaces all of a user's group memberships in one request. Every group in the list must already exist.",
+                "consumes": [
+                    "application/json"
+                ],
+                "produces": [
+                    "application/json"
+                ],
+                "tags": [
+                    "Access"
+                ],
+                "summary": "Replace a user's group memberships",
+                "parameters": [
+                    {
+                        "description": "Username and full group list",
+                        "name": "body",
+                        "in": "body",
+                        "required": true,
+                        "schema": {
+                            "type": "object",
+                            "properties": {
+                                "groups": {
+                                    "type": "array",
+                                    "items": {
+                                        "type": "string"
+                                    }
+                                },
+                                "user": {
+                                    "type": "string"
+                                }
+                            }
+                        }
+                    }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "User groups updated",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "400": {
+                        "description": "Bad request",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "404": {
+                        "description": "User not found",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
+                        }
+                    },
+                    "500": {
+                        "description": "Internal server error",
                         "schema": {
                             "type": "object",
                             "additionalProperties": {
@@ -1401,7 +1545,7 @@ const docTemplate = `{
         },
         "/api/media/lyrics": {
             "get": {
-                "description": "Returns parsed lyrics with optional timestamps from embedded tags or sidecar .lrc files.",
+                "description": "Returns raw lyrics text and its format (lrc, elrc, srt, vtt, embedded) from a sidecar file or embedded tags.",
                 "consumes": [
                     "application/json"
                 ],
@@ -1430,7 +1574,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Lyrics array",
+                        "description": "Raw lyrics text and format",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -2711,7 +2855,7 @@ const docTemplate = `{
         },
         "/api/resources/unarchive": {
             "post": {
-                "description": "Extracts a zip or tar.gz archive on the server into the given destination directory. Server-side only; no extracted bytes are returned. Supports extracting to a different source via toSource. Requires create permission. Archive size is checked against server.maxArchiveSizeGB limit if configured.\n\n**Request body parameters:**\n- **fromSource** (string, required): Source name where the archive file lives. Example: ` + "`" + `\"default\"` + "`" + `\n- **toSource** (string, optional): Source name where contents will be extracted. Defaults to fromSource if omitted. Example: ` + "`" + `\"restored\"` + "`" + `\n- **path** (string, required): Path to the archive file (on fromSource). Must be .zip, .tar.gz, or .tgz. Example: ` + "`" + `\"/downloads/data.zip\"` + "`" + `\n- **destination** (string, required): Directory path (on toSource) to extract into. Example: ` + "`" + `\"/projects/imported\"` + "`" + `\n- **deleteAfter** (boolean, optional): If true, delete the archive file after successful extraction. Default: false. Example: ` + "`" + `true` + "`" + `",
+                "description": "Extracts a zip or tar.gz archive on the server into the given destination directory. Server-side only; no extracted bytes are returned. Supports extracting to a different source via toSource. Requires create permission. Archive size is checked against server.maxArchiveSizeGB limit if configured.\n\n**Request body parameters:**\n- **fromSource** (string, required): Source name where the archive file lives. Example: ` + "`" + `\"default\"` + "`" + `\n- **toSource** (string, optional): Source name where contents will be extracted. Defaults to fromSource if omitted. Example: ` + "`" + `\"restored\"` + "`" + `\n- **path** (string, required): Path to the archive file (on fromSource). Must be .zip, .tar.gz, or .tgz. Example: ` + "`" + `\"/downloads/data.zip\"` + "`" + `\n- **destination** (string, required): Directory path (on toSource) to extract into. Example: ` + "`" + `\"/projects/imported\"` + "`" + `\n- **deleteAfter** (boolean, optional): If true, delete the archive file after successful extraction. Default: false. Example: ` + "`" + `true` + "`" + `\n- **filenameEncoding** (string, optional): Fallback ZIP filename encoding: utf-8, cp932, gb18030, big5, euc-kr, cp437, windows-1252. Unicode metadata takes precedence. Omit to use a suggestion; ambiguous encodings require a selection.\n- **preview** (boolean, optional): Return ZIP encoding candidates and sample filenames without extracting or deleting anything. Requires the same source/destination permissions as extraction.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2735,12 +2879,10 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Extracted; returns {\\\"path\\\": \\\"\u003cdestination path\u003e\\\", \\\"source\\\": \\\"\u003ctoSource\u003e\\\"}",
+                        "description": "Preview returns suggested and candidates; extraction returns path and source. Extracted; returns {\\\"path\\\": \\\"\u003cdestination path\u003e\\\", \\\"source\\\": \\\"\u003ctoSource\u003e\\\"}",
                         "schema": {
                             "type": "object",
-                            "additionalProperties": {
-                                "type": "string"
-                            }
+                            "additionalProperties": true
                         }
                     },
                     "400": {
@@ -3596,6 +3738,12 @@ const docTemplate = `{
                         "in": "query"
                     },
                     {
+                        "type": "integer",
+                        "description": "Requested advanced search limit, capped by server.searchResultsLimit (default 1000); omitted for quick search (100)",
+                        "name": "limit",
+                        "in": "query"
+                    },
+                    {
                         "type": "string",
                         "description": "Optional: 'and' to require all repeated 'terms' match; default is OR",
                         "name": "termJoin",
@@ -3971,7 +4119,7 @@ const docTemplate = `{
                 ],
                 "responses": {
                     "200": {
-                        "description": "Lyrics array",
+                        "description": "Raw lyrics text and format",
                         "schema": {
                             "type": "object",
                             "additionalProperties": true
@@ -4196,6 +4344,12 @@ const docTemplate = `{
                         "description": "Extract audio/video metadata if true",
                         "name": "metadata",
                         "in": "query"
+                    },
+                    {
+                        "type": "string",
+                        "description": "Optional checksum algorithm (md5, sha1, sha256, sha512); requires a logged-in session",
+                        "name": "checksum",
+                        "in": "query"
                     }
                 ],
                 "responses": {
@@ -4203,6 +4357,15 @@ const docTemplate = `{
                         "description": "File or directory metadata",
                         "schema": {
                             "$ref": "#/definitions/iteminfo.FileInfo"
+                        }
+                    },
+                    "401": {
+                        "description": "Login required for checksum generation",
+                        "schema": {
+                            "type": "object",
+                            "additionalProperties": {
+                                "type": "string"
+                            }
                         }
                     },
                     "403": {
@@ -5239,6 +5402,9 @@ const docTemplate = `{
         "indexing.SearchResult": {
             "type": "object",
             "properties": {
+                "created": {
+                    "type": "string"
+                },
                 "hasPreview": {
                     "type": "boolean"
                 },
@@ -5271,6 +5437,10 @@ const docTemplate = `{
                 },
                 "content": {
                     "description": "text content of a file, if requested",
+                    "type": "string"
+                },
+                "created": {
+                    "description": "filesystem birth time, nil when unavailable",
                     "type": "string"
                 },
                 "files": {
@@ -5366,6 +5536,10 @@ const docTemplate = `{
         "iteminfo.ExtendedItemInfo": {
             "type": "object",
             "properties": {
+                "created": {
+                    "description": "filesystem birth time, nil when unavailable",
+                    "type": "string"
+                },
                 "hasPreview": {
                     "description": "whether the file has a thumbnail preview",
                     "type": "boolean"
@@ -5411,6 +5585,10 @@ const docTemplate = `{
         "iteminfo.FileInfo": {
             "type": "object",
             "properties": {
+                "created": {
+                    "description": "filesystem birth time, nil when unavailable",
+                    "type": "string"
+                },
                 "files": {
                     "description": "files in the directory with optional metadata",
                     "type": "array",
@@ -5462,6 +5640,10 @@ const docTemplate = `{
         "iteminfo.ItemInfo": {
             "type": "object",
             "properties": {
+                "created": {
+                    "description": "filesystem birth time, nil when unavailable",
+                    "type": "string"
+                },
                 "hasPreview": {
                     "description": "whether the file has a thumbnail preview",
                     "type": "boolean"
@@ -5489,18 +5671,6 @@ const docTemplate = `{
                 "type": {
                     "description": "type of the file, either \"directory\" or a file mimetype",
                     "type": "string"
-                }
-            }
-        },
-        "iteminfo.Lyric": {
-            "type": "object",
-            "properties": {
-                "text": {
-                    "type": "string"
-                },
-                "timestamp": {
-                    "description": "milliseconds",
-                    "type": "integer"
                 }
             }
         },
@@ -5541,13 +5711,6 @@ const docTemplate = `{
                 "hasLyrics": {
                     "description": "checks if lyrics are available without parse them",
                     "type": "boolean"
-                },
-                "lyrics": {
-                    "description": "lyrics (from embedded tags or .lrc files)",
-                    "type": "array",
-                    "items": {
-                        "$ref": "#/definitions/iteminfo.Lyric"
-                    }
                 },
                 "title": {
                     "description": "track/video title",
@@ -5592,11 +5755,11 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "adminPassword": {
-                    "description": "secret: the password of the admin user. If not set, the default is \"admin\".",
+                    "description": "deprecated: use auth.methods.password.adminPassword. secret: password-auth admin password.",
                     "type": "string"
                 },
                 "adminUsername": {
-                    "description": "secret: the username of the admin user. If not set, the default is \"admin\".",
+                    "description": "deprecated: use auth.methods.password.adminUsername. secret: password-auth admin username.",
                     "type": "string"
                 },
                 "key": {
@@ -5708,6 +5871,14 @@ const docTemplate = `{
                 "path": {
                     "description": "path to SQLite database file",
                     "type": "string"
+                },
+                "quotas": {
+                    "description": "quota counter batch flush configuration",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/settings.QuotasConfig"
+                        }
+                    ]
                 }
             }
         },
@@ -5857,6 +6028,14 @@ const docTemplate = `{
                     "description": "socket to listen on - eg. /var/run/filebrowser.sock",
                     "type": "string"
                 },
+                "socketFileMode": {
+                    "description": "octal mode for filesystem http.socket (default \"0660\"); ignored for abstract sockets",
+                    "type": "string"
+                },
+                "socketGroup": {
+                    "description": "optional group name or numeric gid for the socket file (filesystem sockets only)",
+                    "type": "string"
+                },
                 "tlsCert": {
                     "description": "path to TLS cert",
                     "type": "string"
@@ -5868,6 +6047,30 @@ const docTemplate = `{
                 "trustProxyHeaders": {
                     "description": "honor X-Forwarded-* and X-Real-IP from a reverse proxy (default: false)",
                     "type": "boolean"
+                },
+                "trustedProxies": {
+                    "description": "IPs/CIDRs of trusted proxies; forwarded client headers are only honored when the socket peer matches one of these (default: empty = forwarded headers ignored)",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "unixSocketTrustAllLocalPeers": {
+                    "description": "default false: set true to trust forwarded headers from any local filesystem socket peer when allowlists are empty",
+                    "type": "boolean"
+                },
+                "unixSocketTrustedGIDs": {
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
+                },
+                "unixSocketTrustedUIDs": {
+                    "description": "UnixSocketTrustedUIDs and UnixSocketTrustedGIDs list peer credentials (Linux SO_PEERCRED) allowed to\npresent X-Forwarded-* on a filesystem http.socket listener. When both are empty, peers are not trusted\nunless UnixSocketTrustAllLocalPeers is true (legacy; startup logs a warning). A GID allowlist trusts\nevery peer with that GID, not only a single reverse-proxy process. Abstract sockets (@name) never trust\nforwarded headers.",
+                    "type": "array",
+                    "items": {
+                        "type": "integer"
+                    }
                 }
             }
         },
@@ -6019,7 +6222,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "userPassword": {
-                    "description": "Bind password for service account",
+                    "description": "secret: bind password for the LDAP service account",
                     "type": "string"
                 }
             }
@@ -6225,6 +6428,14 @@ const docTemplate = `{
         "settings.PasswordAuthConfig": {
             "type": "object",
             "properties": {
+                "adminPassword": {
+                    "description": "secret: password for admin auto-assigned admin account. If set, reset on startup.",
+                    "type": "string"
+                },
+                "adminUsername": {
+                    "description": "secret: admin username auto-assigned. If not set, the default is \"admin\".",
+                    "type": "string"
+                },
                 "enabled": {
                     "type": "boolean"
                 },
@@ -6237,7 +6448,7 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "recaptcha": {
-                    "description": "recaptcha config, only used if signup is enabled",
+                    "description": "recaptcha config. If configured will show up the checkbox verification in the login page",
                     "allOf": [
                         {
                             "$ref": "#/definitions/settings.Recaptcha"
@@ -6294,6 +6505,19 @@ const docTemplate = `{
                 }
             }
         },
+        "settings.QuotasConfig": {
+            "type": "object",
+            "properties": {
+                "flushIntervalSeconds": {
+                    "description": "default 10",
+                    "type": "integer"
+                },
+                "flushMaxBuffers": {
+                    "description": "default 500",
+                    "type": "integer"
+                }
+            }
+        },
         "settings.Recaptcha": {
             "type": "object",
             "required": [
@@ -6303,12 +6527,15 @@ const docTemplate = `{
             ],
             "properties": {
                 "host": {
+                    "description": "google recaptcha host, for example: https://www.google.com/recaptcha/api.js",
                     "type": "string"
                 },
                 "key": {
+                    "description": "v2 site key",
                     "type": "string"
                 },
                 "secret": {
+                    "description": "secret: v2 secret key",
                     "type": "string"
                 }
             }
@@ -6326,6 +6553,10 @@ const docTemplate = `{
                 "cacheDirCleanup": {
                     "description": "whether to automatically cleanup the cache directory. Note: docker must also mount a persistent volume to persist the cache (default: false)",
                     "type": "boolean"
+                },
+                "cacheDirMaxSizeMB": {
+                    "description": "maximum size in MB of the preview cache (cacheDir/diskcache). Past it, the least recently used files are deleted. 0 means no limit (default: 0)",
+                    "type": "integer"
                 },
                 "database": {
                     "description": "SQLite database configuration",
@@ -6385,6 +6616,11 @@ const docTemplate = `{
                     "description": "number of concurrent image processing jobs used to create previews, default is 4.",
                     "type": "integer"
                 },
+                "searchResultsLimit": {
+                    "description": "maximum requested search results across all sources (default: 1000); quick search defaults to 100, advanced search to 500; size viewer remains limited to 200",
+                    "type": "integer",
+                    "minimum": 1
+                },
                 "sources": {
                     "type": "array",
                     "items": {
@@ -6411,6 +6647,14 @@ const docTemplate = `{
                 "server": {
                     "$ref": "#/definitions/settings.Server"
                 },
+                "shareDefaults": {
+                    "description": "optional defaults for new shares; managed in the UI",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/settings.ShareDefaults"
+                        }
+                    ]
+                },
                 "userDefaults": {
                     "description": "optional signup/CLI defaults; per-user values are managed in the UI",
                     "allOf": [
@@ -6418,6 +6662,116 @@ const docTemplate = `{
                             "$ref": "#/definitions/settings.UserDefaults"
                         }
                     ]
+                }
+            }
+        },
+        "settings.ShareDefaults": {
+            "type": "object",
+            "properties": {
+                "allowCreate": {
+                    "type": "boolean"
+                },
+                "allowDelete": {
+                    "type": "boolean"
+                },
+                "allowModify": {
+                    "type": "boolean"
+                },
+                "allowReplacements": {
+                    "type": "boolean"
+                },
+                "allowedUsernames": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "banner": {
+                    "type": "string"
+                },
+                "description": {
+                    "type": "string"
+                },
+                "disableAnonymous": {
+                    "type": "boolean"
+                },
+                "disableDownload": {
+                    "type": "boolean"
+                },
+                "disableFileViewer": {
+                    "type": "boolean"
+                },
+                "disableLoginOption": {
+                    "type": "boolean"
+                },
+                "disableShareCard": {
+                    "type": "boolean"
+                },
+                "disableSidebar": {
+                    "type": "boolean"
+                },
+                "disableThumbnails": {
+                    "type": "boolean"
+                },
+                "downloadsLimit": {
+                    "type": "integer"
+                },
+                "enableOnlyOffice": {
+                    "type": "boolean"
+                },
+                "enforceDarkLightMode": {
+                    "type": "string"
+                },
+                "extractEmbeddedSubtitles": {
+                    "type": "boolean"
+                },
+                "favicon": {
+                    "type": "string"
+                },
+                "hideFileExt": {
+                    "type": "string"
+                },
+                "hideNavButtons": {
+                    "type": "boolean"
+                },
+                "keepAfterExpiration": {
+                    "type": "boolean"
+                },
+                "maxBandwidth": {
+                    "type": "integer"
+                },
+                "perUserDownloadLimit": {
+                    "type": "boolean"
+                },
+                "quickDownload": {
+                    "type": "boolean"
+                },
+                "quotaLimitBytes": {
+                    "type": "integer"
+                },
+                "shareTheme": {
+                    "type": "string"
+                },
+                "shareType": {
+                    "type": "string"
+                },
+                "showHidden": {
+                    "type": "boolean"
+                },
+                "sidebarLinks": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/definitions/users.SidebarLink"
+                    }
+                },
+                "themeColor": {
+                    "type": "string"
+                },
+                "title": {
+                    "type": "string"
+                },
+                "viewMode": {
+                    "type": "string"
                 }
             }
         },
@@ -6574,6 +6928,10 @@ const docTemplate = `{
                 "requirePasswordChange": {
                     "description": "force password change at next password login",
                     "type": "boolean"
+                },
+                "showAdvancedProfile": {
+                    "description": "show advanced profile settings in the user profile page",
+                    "type": "boolean"
                 }
             }
         },
@@ -6617,10 +6975,6 @@ const docTemplate = `{
                     "description": "comma separated list of file extensions to disable viewing for",
                     "type": "string"
                 },
-                "editorQuickSave": {
-                    "description": "show quick save button in editor",
-                    "type": "boolean"
-                },
                 "preferEditorForMarkdown": {
                     "description": "prefer editor first for markdown files instead of the Markdown Viewer",
                     "type": "boolean"
@@ -6650,6 +7004,17 @@ const docTemplate = `{
                     "description": "space separated list of file extensions to hide in UI",
                     "type": "string"
                 },
+                "newFileTemplate": {
+                    "description": "list of custom filenames that will be used as template for new files",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                "promptRightCloseButton": {
+                    "description": "show the prompts close button on the right",
+                    "type": "boolean"
+                },
                 "quickDownload": {
                     "description": "show icon to download in one click",
                     "type": "boolean"
@@ -6658,12 +7023,20 @@ const docTemplate = `{
                     "description": "show copy path button in the context menu",
                     "type": "boolean"
                 },
+                "showCreationDateColumn": {
+                    "description": "show the Creation date column in list and compact views",
+                    "type": "boolean"
+                },
                 "showHidden": {
                     "description": "show hidden files in the UI. On windows this includes files starting with a dot and windows hidden files",
                     "type": "boolean"
                 },
                 "showSelectMultiple": {
                     "description": "show select multiple files on desktop",
+                    "type": "boolean"
+                },
+                "showTypeColumn": {
+                    "description": "show the Type column in list and compact views",
                     "type": "boolean"
                 },
                 "singleClick": {
@@ -6905,6 +7278,9 @@ const docTemplate = `{
                 "quickDownload": {
                     "type": "boolean"
                 },
+                "quotaLimitBytes": {
+                    "type": "integer"
+                },
                 "shareTheme": {
                     "type": "string"
                 },
@@ -7076,6 +7452,18 @@ const docTemplate = `{
                 "quickDownload": {
                     "type": "boolean"
                 },
+                "quotaAvailableBytes": {
+                    "type": "integer"
+                },
+                "quotaLimitBytes": {
+                    "type": "integer"
+                },
+                "quotaReservedBytes": {
+                    "type": "integer"
+                },
+                "quotaUsedBytes": {
+                    "type": "integer"
+                },
                 "shareTheme": {
                     "type": "string"
                 },
@@ -7232,6 +7620,9 @@ const docTemplate = `{
                 "quickDownload": {
                     "type": "boolean"
                 },
+                "quotaLimitBytes": {
+                    "type": "integer"
+                },
                 "shareTheme": {
                     "type": "string"
                 },
@@ -7320,6 +7711,9 @@ const docTemplate = `{
                 "permissions": {
                     "$ref": "#/definitions/users.SourceFilePermissions"
                 },
+                "quota": {
+                    "$ref": "#/definitions/users.ScopeQuota"
+                },
                 "scope": {
                     "description": "index path within that source",
                     "type": "string"
@@ -7340,6 +7734,10 @@ const docTemplate = `{
                 },
                 "uploadChunkSizeMb": {
                     "type": "integer"
+                },
+                "uploadStallTimeoutSeconds": {
+                    "description": "seconds without progress before an upload is paused, 0 uses the default (10)",
+                    "type": "integer"
                 }
             }
         },
@@ -7352,6 +7750,9 @@ const docTemplate = `{
                 },
                 "permissions": {
                     "$ref": "#/definitions/users.SourceFilePermissions"
+                },
+                "quota": {
+                    "$ref": "#/definitions/users.ScopeQuota"
                 },
                 "scope": {
                     "description": "index path within that source",
@@ -7417,9 +7818,11 @@ const docTemplate = `{
                     "description": "space separated list of file extensions to disable viewing for",
                     "type": "string"
                 },
-                "editorQuickSave": {
-                    "description": "show quick save button in editor",
-                    "type": "boolean"
+                "effectiveToolAccess": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
                 },
                 "fileLoading": {
                     "description": "upload and download settings",
@@ -7455,6 +7858,13 @@ const docTemplate = `{
                 "loginMethod": {
                     "$ref": "#/definitions/users.LoginMethod"
                 },
+                "newFileTemplate": {
+                    "description": "list of custom filenames that will be used as template for new files",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "otpEnabled": {
                     "type": "boolean"
                 },
@@ -7485,6 +7895,10 @@ const docTemplate = `{
                 "preview": {
                     "$ref": "#/definitions/users.Preview"
                 },
+                "promptRightCloseButton": {
+                    "description": "show the prompts close button on the right",
+                    "type": "boolean"
+                },
                 "quickDownload": {
                     "description": "show icon to download in one click",
                     "type": "boolean"
@@ -7498,8 +7912,15 @@ const docTemplate = `{
                         "$ref": "#/definitions/users.FrontendScope"
                     }
                 },
+                "showAdvancedProfile": {
+                    "type": "boolean"
+                },
                 "showCopyPath": {
                     "description": "show copy path action in the context menu",
+                    "type": "boolean"
+                },
+                "showCreationDateColumn": {
+                    "description": "show the Creation date column in list and compact views",
                     "type": "boolean"
                 },
                 "showFirstLogin": {
@@ -7515,6 +7936,10 @@ const docTemplate = `{
                 },
                 "showToolsInSidebar": {
                     "description": "when false, sidebar hides links with category \"tool\" (default: true)",
+                    "type": "boolean"
+                },
+                "showTypeColumn": {
+                    "description": "show the Type column in list and compact views",
                     "type": "boolean"
                 },
                 "sidebarLinks": {
@@ -7545,6 +7970,14 @@ const docTemplate = `{
                 "themeColor": {
                     "description": "theme color to use: eg. #ff0000, or var(--red), var(--purple), etc",
                     "type": "string"
+                },
+                "toolAccess": {
+                    "description": "per-tool access overrides",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/users.ToolAccessMap"
+                        }
+                    ]
                 },
                 "username": {
                     "type": "string"
@@ -7670,6 +8103,22 @@ const docTemplate = `{
                 }
             }
         },
+        "users.ScopeQuota": {
+            "type": "object",
+            "properties": {
+                "id": {
+                    "type": "string"
+                },
+                "limitBytes": {
+                    "description": "0 = unlimited",
+                    "type": "integer"
+                },
+                "meter": {
+                    "description": "index_scope (indexed size) | accounted (tracked usage)",
+                    "type": "string"
+                }
+            }
+        },
         "users.SidebarLink": {
             "type": "object",
             "properties": {
@@ -7730,6 +8179,12 @@ const docTemplate = `{
                 }
             }
         },
+        "users.ToolAccessMap": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "boolean"
+            }
+        },
         "users.User": {
             "type": "object",
             "properties": {
@@ -7768,6 +8223,12 @@ const docTemplate = `{
                 "debugOffice": {
                     "description": "debug onlyoffice editor",
                     "type": "boolean"
+                },
+                "declinedDefaultSources": {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
                 },
                 "deleteAfterArchive": {
                     "description": "delete source files after successful creation/extraction of archives",
@@ -7808,9 +8269,11 @@ const docTemplate = `{
                     "description": "space separated list of file extensions to disable viewing for",
                     "type": "string"
                 },
-                "editorQuickSave": {
-                    "description": "show quick save button in editor",
-                    "type": "boolean"
+                "effectiveToolAccess": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "boolean"
+                    }
                 },
                 "fileLoading": {
                     "description": "upload and download settings",
@@ -7849,6 +8312,13 @@ const docTemplate = `{
                 "loginMethod": {
                     "$ref": "#/definitions/users.LoginMethod"
                 },
+                "newFileTemplate": {
+                    "description": "list of custom filenames that will be used as template for new files",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
                 "otpEnabled": {
                     "type": "boolean"
                 },
@@ -7882,6 +8352,10 @@ const docTemplate = `{
                 "preview": {
                     "$ref": "#/definitions/users.Preview"
                 },
+                "promptRightCloseButton": {
+                    "description": "show the prompts close button on the right",
+                    "type": "boolean"
+                },
                 "quickDownload": {
                     "description": "show icon to download in one click",
                     "type": "boolean"
@@ -7895,8 +8369,15 @@ const docTemplate = `{
                         "$ref": "#/definitions/users.FrontendScope"
                     }
                 },
+                "showAdvancedProfile": {
+                    "type": "boolean"
+                },
                 "showCopyPath": {
                     "description": "show copy path action in the context menu",
+                    "type": "boolean"
+                },
+                "showCreationDateColumn": {
+                    "description": "show the Creation date column in list and compact views",
                     "type": "boolean"
                 },
                 "showFirstLogin": {
@@ -7912,6 +8393,10 @@ const docTemplate = `{
                 },
                 "showToolsInSidebar": {
                     "description": "when false, sidebar hides links with category \"tool\" (default: true)",
+                    "type": "boolean"
+                },
+                "showTypeColumn": {
+                    "description": "show the Type column in list and compact views",
                     "type": "boolean"
                 },
                 "sidebarLinks": {
@@ -7948,6 +8433,14 @@ const docTemplate = `{
                     "additionalProperties": {
                         "$ref": "#/definitions/users.AuthToken"
                     }
+                },
+                "toolAccess": {
+                    "description": "per-tool access overrides",
+                    "allOf": [
+                        {
+                            "$ref": "#/definitions/users.ToolAccessMap"
+                        }
+                    ]
                 },
                 "totpNonce": {
                     "type": "string"
@@ -8154,6 +8647,16 @@ const docTemplate = `{
                     "type": "array",
                     "items": {
                         "type": "string"
+                    }
+                },
+                "members": {
+                    "description": "Members maps group name to usernames; only set when ?members=true.",
+                    "type": "object",
+                    "additionalProperties": {
+                        "type": "array",
+                        "items": {
+                            "type": "string"
+                        }
                     }
                 }
             }
@@ -8402,6 +8905,10 @@ const docTemplate = `{
                     "description": "Directory path on toSource to extract into (required). Example: \"/projects/imported\"",
                     "type": "string"
                 },
+                "filenameEncoding": {
+                    "description": "Fallback ZIP filename encoding; explicit Unicode metadata takes precedence.",
+                    "type": "string"
+                },
                 "fromSource": {
                     "description": "Source name where the archive file lives (required). Example: \"default\"",
                     "type": "string"
@@ -8409,6 +8916,10 @@ const docTemplate = `{
                 "path": {
                     "description": "Path to the archive file on fromSource; .zip, .tar.gz, or .tgz (required). Example: \"/downloads/data.zip\"",
                     "type": "string"
+                },
+                "preview": {
+                    "description": "Inspect ZIP names without writing or deleting files.",
+                    "type": "boolean"
                 },
                 "toSource": {
                     "description": "Source name where contents will be extracted (optional; default: fromSource). Example: \"restored\"",

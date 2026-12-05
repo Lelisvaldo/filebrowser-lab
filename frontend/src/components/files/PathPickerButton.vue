@@ -1,8 +1,8 @@
 <template>
   <div
-    role="button"
-    tabindex="0"
     :aria-label="resolvedAriaLabel"
+    tabindex="0"
+    role="button"
     class="searchContext clickable button unified-path-picker"
     @click="openPicker"
     @keydown.enter.prevent="openPicker"
@@ -169,7 +169,13 @@ export default {
   justify-content: flex-start;
   max-width: 100%;
   min-width: 0;
-  word-break: break-word;
+  overflow-wrap: break-word;
   box-sizing: border-box;
+}
+
+/* .button removes the outline, so keyboard focus needs its own indicator. */
+.unified-path-picker:focus-visible {
+  outline: 2px solid var(--primaryColor);
+  outline-offset: 2px;
 }
 </style>

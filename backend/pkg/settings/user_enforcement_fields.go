@@ -15,6 +15,7 @@ var userJSONFieldEnforcementPaths = map[string]string{
 	"hideFilesInTree":            "sidebar.hideFiles",
 	"showToolsInSidebar":         "sidebar.showTools",
 	"deleteWithoutConfirming":    "listing.deleteWithoutConfirming",
+	"promptRightCloseButton":     "listing.promptRightCloseButton",
 	"dateFormat":                 "listing.dateFormat",
 	"showHidden":                 "listing.showHidden",
 	"quickDownload":              "listing.quickDownload",
@@ -22,12 +23,14 @@ var userJSONFieldEnforcementPaths = map[string]string{
 	"singleClick":                "listing.singleClick",
 	"hideFileExt":                "listing.hideFileExt",
 	"showCopyPath":               "listing.showCopyPath",
+	"showTypeColumn":             "listing.showTypeColumn",
+	"showCreationDateColumn":     "listing.showCreationDateColumn",
 	"deleteAfterArchive":         "listing.deleteAfterArchive",
 	"viewMode":                   "listing.viewMode",
 	"gallerySize":                "listing.gallerySize",
+	"newFileTemplate":            "listing.newFileTemplate",
 	"disablePreviewExt":          "preview.disablePreviewExt",
 	"disableSearchOptions":       "search.disableOptions",
-	"editorQuickSave":            "fileViewer.editorQuickSave",
 	"preferEditorForMarkdown":    "fileViewer.preferEditorForMarkdown",
 	"debugOffice":                "fileViewer.debugOffice",
 	"disableViewingExt":          "fileViewer.disableViewingExt",
@@ -40,6 +43,7 @@ var userJSONFieldEnforcementPaths = map[string]string{
 	"lockPassword":               "account.lockPassword",
 	"disableSettings":            "account.disableSettings",
 	"disableUpdateNotifications": "account.disableUpdateNotifications",
+	"showAdvancedProfile":        "account.showAdvancedProfile",
 }
 
 var previewJSONSubfields = map[string]string{
@@ -56,9 +60,10 @@ var previewJSONSubfields = map[string]string{
 }
 
 var fileLoadingJSONSubfields = map[string]string{
-	"maxConcurrentUpload": "fileLoading.maxConcurrentUpload",
-	"uploadChunkSizeMb":   "fileLoading.uploadChunkSizeMb",
-	"downloadChunkSizeMb": "fileLoading.downloadChunkSizeMb",
+	"maxConcurrentUpload":       "fileLoading.maxConcurrentUpload",
+	"uploadChunkSizeMb":         "fileLoading.uploadChunkSizeMb",
+	"downloadChunkSizeMb":       "fileLoading.downloadChunkSizeMb",
+	"uploadStallTimeoutSeconds": "fileLoading.uploadStallTimeoutSeconds",
 }
 
 // EnforcedPathsTouchedByUserJSONField returns enforcement paths a user JSON field name may affect.

@@ -18,6 +18,7 @@ import (
 	"github.com/gtsteffaniak/filebrowser/backend/internal/database/users"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/errors"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/state"
+	"github.com/gtsteffaniak/filebrowser/backend/internal/toolaccess"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/usersidebar"
 	"github.com/gtsteffaniak/filebrowser/backend/internal/utils"
 	"github.com/gtsteffaniak/filebrowser/backend/pkg/settings"
@@ -175,6 +176,8 @@ func usersPostHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	}
 	// Parse the JSON into the UserRequest struct
 	var req UserRequest
+	// Seed with defaults so the decode below only overrides fields the request sent.
+	state.PrefillUserProfileDefaults(&req.User)
 	if err = json.Unmarshal(body, &req); err != nil {
 		return http.StatusBadRequest, err
 	}
@@ -198,7 +201,7 @@ func usersPostHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 		return status, err
 	}
 	plaintextPassword := req.User.Password
-	err = state.CreateUser(&req.User, plaintextPassword)
+	err = state.CreateUserKeepingProfile(&req.User, plaintextPassword)
 	if err != nil {
 		return http.StatusInternalServerError, err
 	}
@@ -379,10 +382,7 @@ func userPatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 		targetUsername = strings.TrimSpace(req.User.Username)
 	}
 	if targetUsername == "" && settings.Config.Auth.Methods.NoAuth {
-		admin := settings.Config.Auth.AdminUsername
-		if admin == "" {
-			admin = "admin"
-		}
+		admin := settings.PasswordAdminUsername()
 		targetUsername = admin
 	}
 	if targetUsername == "" && d.User != nil && d.User.Username != "" && d.User.Username != "anonymous" {
@@ -407,6 +407,9 @@ func userPatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	}
 	if err2 != nil {
 		return http.StatusInternalServerError, err2
+	}
+	if !d.User.Permissions.Admin && uValue.LockPassword && state.FieldListIncludes(req.Which, "password") {
+		return http.StatusForbidden, fmt.Errorf("password changes are disabled for this user")
 	}
 	req.User.ID = uValue.ID
 	req.User.Username = uValue.Username
@@ -454,7 +457,9 @@ func userPatchHandler(w http.ResponseWriter, r *http.Request, d *Context) (int, 
 	if err != nil {
 		var locked settings.ErrEnforcedUserField
 		var mismatch settings.ErrEnforcedUserValueMismatch
-		if stderrors.As(err, &locked) || stderrors.As(err, &mismatch) {
+		var enforcedLink usersidebar.ErrEnforcedSidebarLinkRemoved
+		var enforcedTool toolaccess.ErrEnforcedToolAccess
+		if stderrors.As(err, &locked) || stderrors.As(err, &mismatch) || stderrors.As(err, &enforcedLink) || stderrors.As(err, &enforcedTool) {
 			return http.StatusForbidden, err
 		}
 		return http.StatusBadRequest, err
@@ -490,6 +495,7 @@ func PrepForFrontend(u users.User) users.User {
 	u.Permissions = users.GlobalPermissionsOnly(u.Permissions)
 	u.SourcePermissions = nil
 	u.SidebarLinks = usersidebar.FrontendLinks(u.SidebarLinks, u.ShowToolsInSidebar)
+	u.EffectiveToolAccess = toolaccess.EffectiveToolAccessMap(&u, state.EffectiveToolAccessDefaults())
 	u.Password = ""
 	u.ApiKeys = nil
 	u.Tokens = nil
