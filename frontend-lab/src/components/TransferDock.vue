@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 import { ref, computed } from "vue";
 import { useRoute } from "vue-router";
 import Icon from "./Icon.vue";
@@ -18,13 +19,13 @@ const pc = computed(() => {
 </script>
 
 <template>
-  <div v-if="show" class="dock" role="region" aria-label="Transferências em andamento">
+  <div v-if="show" class="dock" role="region" :aria-label="tr('Transferências em andamento')">
     <button class="dock-h" type="button" :aria-expanded="open" @click="open = !open">
-      <span class="tt"><b>Transferências</b><small>{{ n ? "· " + n + " em andamento" : "· concluídas" }}</small></span>
+      <span class="tt"><b>{{ tr('Transferências') }}</b><small>{{ n ? '· ' + tr('{n} em andamento', { n }) : tr('· concluídas') }}</small></span>
       <span v-if="visible().some((t) => t.kind === 'up')" class="dock-pc">{{ pc }}%</span>
       <Icon name="down2" />
     </button>
     <div v-show="open" class="dock-b"><TransferRows compact /></div>
-    <div v-if="!n" class="dock-f"><button class="btn mini-btn" type="button" @click="clearFinished()">Dispensar</button></div>
+    <div v-if="!n" class="dock-f"><button class="btn mini-btn" type="button" @click="clearFinished()">{{ tr('Dispensar') }}</button></div>
   </div>
 </template>

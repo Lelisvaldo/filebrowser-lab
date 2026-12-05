@@ -151,11 +151,11 @@ const usbPath = (d) => routeFor("Pendrives", "/" + d.name + "/");
             <input id="busca" v-model="q" type="search" :placeholder="t('Buscar arquivos…')" :aria-label="t('Buscar arquivos')" autocomplete="off" @keydown.esc="searchOpen = false" />
           </form>
           <span v-if="usbOn && usbCount" class="ibw">
-            <button class="ib" type="button" :title="usbCount + t(usbCount === 1 ? ' pendrive ligado' : ' pendrives ligados')" :aria-label="t('Pendrives: ') + usbCount + t(usbCount === 1 ? ' ligado' : ' ligados')" :aria-expanded="ui.usbOpen" @click="setUi({ usbOpen: !ui.usbOpen, transfersOpen: false, userOpen: false })"><Icon name="usb" /></button>
+            <button class="ib btn-usb" type="button" :title="usbCount + t(usbCount === 1 ? ' pendrive ligado' : ' pendrives ligados')" :aria-label="t('Pendrives: ') + usbCount + t(usbCount === 1 ? ' ligado' : ' ligados')" :aria-expanded="ui.usbOpen" @click="setUi({ usbOpen: !ui.usbOpen, transfersOpen: false, userOpen: false })"><Icon name="usb" /></button>
             <span class="badge ok">{{ usbCount }}</span>
           </span>
           <span class="ibw">
-            <button class="ib" :aria-label="t('Transferências')" :title="t('Transferências')" :aria-expanded="ui.transfersOpen" @click="setUi({ transfersOpen: !ui.transfersOpen, usbOpen: false, userOpen: false })"><Icon name="transfer" /></button>
+            <button class="ib btn-tr" :aria-label="t('Transferências')" :title="t('Transferências')" :aria-expanded="ui.transfersOpen" @click="setUi({ transfersOpen: !ui.transfersOpen, usbOpen: false, userOpen: false })"><Icon name="transfer" /></button>
             <span v-if="activeCount" class="badge">{{ activeCount }}</span>
           </span>
                     <button class="ib avb" :aria-label="t('Conta de ') + userName" :title="userName" :aria-expanded="ui.userOpen" @click="setUi({ userOpen: !(ui.userOpen && ui.userFrom === 'top'), userFrom: 'top', usbOpen: false, transfersOpen: false })"><span class="av">{{ initial }}</span></button>

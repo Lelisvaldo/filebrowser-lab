@@ -1,4 +1,5 @@
 <script setup>
+import { t as tr } from "@/lib/i18n";
 // Árvore de pastas do menu lateral: carrega as subpastas só quando abre; aceita soltar itens para mover.
 import { ref, computed, watch, onMounted, onBeforeUnmount } from "vue";
 import { useRoute } from "vue-router";
@@ -35,7 +36,7 @@ async function drop(d, e) { e.preventDefault(); over.value = ""; await dropInto(
   <div v-if="dirs && dirs.length" class="tree" role="group">
     <template v-for="d in dirs" :key="d.path">
       <div class="nav tnode" :class="{ dropT: over === d.path }" :style="{ paddingLeft: 8 + depth * 14 + 'px' }" @dragover="dragOver(d, $event)" @dragleave="over = ''" @drop="drop(d, $event)">
-        <button class="tw" type="button" :aria-label="isOpen(source, d.path) ? 'Recolher' : 'Expandir'" :aria-expanded="isOpen(source, d.path)" @click.stop.prevent="toggleOpen(source, d.path)"><Icon name="chev" :class="{ open: isOpen(source, d.path) }" /></button>
+        <button class="tw" type="button" :aria-label="isOpen(source, d.path) ? tr('Recolher') : tr('Expandir')" :aria-expanded="isOpen(source, d.path)" @click.stop.prevent="toggleOpen(source, d.path)"><Icon name="chev" :class="{ open: isOpen(source, d.path) }" /></button>
         <router-link class="tl" :to="routeFor(source, d.path)" :title="d.name" :aria-current="active(d) ? 'true' : undefined"><Icon :name="folderLook(source, d.path).icon" :class="folderLook(source, d.path).cls" /><span class="t">{{ d.name }}</span></router-link>
       </div>
       <FolderTree v-if="isOpen(source, d.path)" :source="source" :path="d.path" :depth="depth + 1" />
