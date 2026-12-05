@@ -17,7 +17,7 @@ import { cfg } from "@/lib/config";
 const route = useRoute();
 const router = useRouter();
 const tab = computed(() => route.params.tab || "usuarios");
-const tabs = [["usuarios", "Usuários"], ["acessos", "Regras de acesso"], ["sistema", "Sistema"], ["servicos", "Conectar serviços"], ["atividade", "Atividade"]];
+const tabs = [["usuarios", "Usuários"], ["padroes", "Padrões"], ["acessos", "Regras de acesso"], ["sistema", "Sistema"], ["servicos", "Conectar serviços"], ["atividade", "Atividade"]];
 
 // ---- usuários ----
 const users = ref(null);
@@ -26,9 +26,11 @@ const isNew = ref(false);
 const sourceNames = computed(() => Object.keys(app.sources));
 async function loadUsers() { try { users.value = await authApi.listUsers(); } catch (e) { users.value = []; toastError(e); } }
 
-function newUser() {
+async function newUser() {
+  await loadDefs();
+  const p = defs.value?.account?.permissions;
   isNew.value = true;
-  editing.value = { username: "", password: "", admin: false, share: true, api: false, scopes: sourceNames.value.map((n) => ({ name: n, on: false, scope: "/", edit: false })) };
+  editing.value = { username: "", password: "", admin: false, share: p ? !!p.share : true, api: !!p?.api, scopes: sourceNames.value.map((n) => ({ name: n, on: false, scope: "/", edit: false })) };
 }
 function editUser(u) {
   isNew.value = false;
@@ -109,8 +111,42 @@ const rules = computed(() => {
   return out;
 });
 
+// ---- padrões para usuários novos ----
+// só o que esta interface realmente usa (modo de exibição e tema são guardados em cada aparelho)
+const defs = ref(null);
+const defLocked = ref([]);
+const defOpts = [
+  { path: "account.permissions.share", label: "Pode compartilhar links" },
+  { path: "account.permissions.api", label: "Pode usar chaves de API" },
+  { path: "account.requirePasswordChange", label: "Trocar a senha no primeiro acesso", hint: "A senha que você definir vale só para o primeiro login." },
+  { path: "account.lockPassword", label: "Não pode trocar a própria senha" },
+  { path: "listing.showHidden", label: "Mostrar arquivos ocultos" },
+];
+const defGet = (path) => !!path.split(".").reduce((o, k) => o?.[k], defs.value);
+async function loadDefs() {
+  try { const r = await adminApi.userDefaults(); defs.value = r.values || null; defLocked.value = r.lockedFromConfigPaths || []; } catch (e) { toastError(e); }
+}
+async function defToggle(o) {
+  const patch = o.path.split(".").reduceRight((v, k) => ({ [k]: v }), !defGet(o.path));
+  try { await adminApi.userDefaultsSet(patch); } catch (e) { toastError(e); }
+  await loadDefs();
+}
+
 // ---- sistema ----
 const sources = computed(() => Object.values(app.sources));
+// resumo para colar num pedido de ajuda: sem senhas, sem nomes de usuários nem de arquivos
+async function copyDiag() {
+  const lines = [
+    `filebrowser-lab ${cfg.version} (commit ${cfg.commitSHA})`,
+    `Data: ${new Date().toISOString()}`,
+    `Navegador: ${navigator.userAgent}`,
+    `Tela: ${window.innerWidth}x${window.innerHeight}`,
+    "Pastas:",
+    ...sources.value.map((s) => `- ${s.name}: ${s.status}, ${s.numFiles} arquivos, ${s.numDirs} pastas, ${bytes(s.used)} de ${bytes(s.total)}`),
+  ];
+  const text = lines.join("\n");
+  try { await navigator.clipboard.writeText(text); toast("Diagnóstico copiado."); } catch (_e) { await showInfo({ title: "Diagnóstico", message: text, confirm: "Fechar" }); }
+}
 
 // ---- atividade ----
 const act = ref(null);
@@ -192,7 +228,7 @@ function cloudReturn() {
 }
 
 onMounted(() => { hideStatus(); page.title = "Administração"; if (!isAdmin()) router.replace("/"); });
-watch(tab, (t) => { if (t === "usuarios") void loadUsers(); if (t === "atividade") void loadAct(); if (t === "acessos") void loadRule(); if (t === "servicos") { void loadCloud(); cloudReturn(); } }, { immediate: true });
+watch(tab, (t) => { if (t === "usuarios") void loadUsers(); if (t === "padroes") void loadDefs(); if (t === "atividade") void loadAct(); if (t === "acessos") void loadRule(); if (t === "servicos") { void loadCloud(); cloudReturn(); } }, { immediate: true });
 </script>
 
 <template>
@@ -228,6 +264,15 @@ watch(tab, (t) => { if (t === "usuarios") void loadUsers(); if (t === "atividade
           </div>
           <div class="dlg-b"><button type="button" class="btn" @click="editing = null">Cancelar</button><button class="btn pri">Salvar</button></div>
         </form>
+      </section>
+
+      <section v-else-if="tab === 'padroes'" class="card">
+        <h2>Padrões para usuários novos</h2>
+        <p class="meta">Valem para os usuários criados a partir de agora. Quem já existe não muda.</p>
+        <div v-if="!defs" class="vazio">Carregando…</div>
+        <div v-else class="form">
+          <div v-for="o in defOpts" :key="o.path" class="opt"><div class="l"><b>{{ o.label }}</b><span v-if="defLocked.includes(o.path)">Definido no config.yaml do servidor.</span><span v-else-if="o.hint">{{ o.hint }}</span></div><button type="button" class="sw" role="switch" :aria-label="o.label" :aria-checked="defGet(o.path)" :disabled="defLocked.includes(o.path)" @click="defToggle(o)"></button></div>
+        </div>
       </section>
 
       <section v-else-if="tab === 'acessos'" class="card">
@@ -270,6 +315,9 @@ watch(tab, (t) => { if (t === "usuarios") void loadUsers(); if (t === "atividade
         <p class="meta">filebrowser-lab {{ cfg.version }} · commit {{ cfg.commitSHA }} · base Filebrowser Quantum</p>
         <p class="meta">Métodos de entrada: senha {{ cfg.passwordAvailable ? "ligado" : "desligado" }}, SSO {{ cfg.oidcAvailable ? "ligado" : "desligado" }}, proxy {{ cfg.proxyAvailable ? "ligado" : "desligado" }}, LDAP {{ cfg.ldapAvailable ? "ligado" : "desligado" }}.</p>
         <p class="meta">A configuração das pastas e dos métodos de entrada fica no arquivo <code>config.yaml</code> do servidor.</p>
+        <h2 style="margin-top: 24px">Diagnóstico</h2>
+        <p class="meta">Copia versão, navegador e estado das pastas, sem senhas nem nomes de arquivos.</p>
+        <button class="btn" type="button" @click="copyDiag"><Icon name="link" /><span>Copiar diagnóstico</span></button>
       </section>
 
       <section v-else-if="tab === 'servicos'" class="card">
