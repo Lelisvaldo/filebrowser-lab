@@ -1,6 +1,6 @@
 # filebrowser-lab: o que este fork acrescenta
 
-Fork do FileBrowser Quantum (v2.0.2-stable). A interface própria fica em `frontend-lab/` (Vue 3); o `frontend/` original não é alterado. O código do servidor está em `backend/`, nos arquivos `lab_*.go`.
+Fork do FileBrowser Quantum (v2.1.0-stable). A interface própria fica em `frontend-lab/` (Vue 3); o `frontend/` original não é alterado. O código do servidor está em `backend/`, nos arquivos `lab_*.go`.
 
 ## Recursos
 

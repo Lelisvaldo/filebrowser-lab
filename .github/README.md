@@ -9,7 +9,7 @@
   English · [Português (Brasil)](README.pt-BR.md)
 
   [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](../LICENSE)
-  ![Based on](https://img.shields.io/badge/based%20on-Quantum%20v2.0.2--stable-8a63ff)
+  ![Based on](https://img.shields.io/badge/based%20on-Quantum%20v2.1.0--stable-8a63ff)
   ![UI](https://img.shields.io/badge/UI-Vue%203-42b883)
 
   <img width="860" alt="Tour of the filebrowser-lab interface" src="https://raw.githubusercontent.com/Lelisvaldo/filebrowser-lab/lab/docs/img/tour.gif">
@@ -34,15 +34,17 @@ Built for a home server: fast to read at a glance, good on a phone, and with the
 | Mobile | Responsive | Responsive + **pull-to-refresh**, one-hand menu, user menu with sign-out |
 | Server name in the menu | – | Shows the server's host name |
 | Uploads | Yes | Yes, with a **transfer dock** (real progress, speed, ETA) |
-| UI language | Many | **Brazilian Portuguese only** (for now) |
+| UI language | Many | **Brazilian Portuguese and English**, chosen per device (EN/PT button on the login page) |
 | Viewer | Quantum viewer | **Word and spreadsheet preview, 3D models (STL/OBJ/GLB/PLY), subtitles, play queue with auto-next, VS Code editor (Monaco) with syntax colors** |
 | Archives | Zip / unzip | **Open zip, 7z, tar, rar, iso… like folders** (7-Zip): browse, preview, add, rename, delete and edit inside zip/7z/tar; extract selected items; create .zip/.7z/.tar |
 | Navigation | Sidebar links | **Folder tree** in the sidebar, drag items onto folders to move, **custom icon and color per folder**, pinned shortcuts, compact and gallery views |
-| Sharing | Link options | Link with expiry, password, download limit, theme and upload permission; edit links later; **2FA QR code and passkey (second factor)** |
+| Sharing | Link options | Link with expiry, password, download limit, theme and upload permission; edit links later; **2FA QR code and passwordless passkey login** |
 | Delete | Permanent | **Trash** for 30 days: restore or delete for good; each user sees only what they deleted, admins see everything. USB drives delete directly (warned first); cloud services use their own trash (Google Drive's is listed in the Trash screen) |
 | Move / copy | Overwrites on conflict | **Never overwrites silently**: a repeated name becomes `name (2)`, the "Move to…" picker marks files that already exist, and moves and copies show up in the transfer dock |
 | Notifications | – | **Stacked toasts** colored by type (green, amber, red) with a countdown bar; they move out of the way of open panels |
 | Clouds | – | **Google Drive, OneDrive, Dropbox and Mega** mounted as folders through rclone (read-only until an admin enables writing); Google Drive shows "My Drive" and "Computers" |
+| Help | – | **Help** window (`?` key) with keyboard shortcuts, WebDAV and Swagger addresses |
+| Administration | – | Defaults for new users and "Copy diagnostics" |
 | Following upstream | – | **Update routine**: brings a new Quantum release and re-applies our small backend patch, keeping the UI intact, with a one-command way back |
 
 ### Everything Quantum already does still works
